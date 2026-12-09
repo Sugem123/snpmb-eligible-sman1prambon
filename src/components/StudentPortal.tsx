@@ -1,0 +1,1138 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Compass,
+  FileEdit,
+  GraduationCap,
+  Info,
+  Loader2,
+  LogOut,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  TrendingDown,
+  TrendingUp,
+  X,
+  XCircle,
+} from "lucide-react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { SessionUser } from "@/lib/auth";
+import type {
+  GradeCorrectionRequestDto,
+  StudentPortalPayload,
+} from "@/lib/db-service";
+import { aggregateSubjectGrades } from "@/lib/eligibility";
+import UniversityChoicesSection from "./UniversityChoicesSection";
+
+type PortalTab = "overview" | "choices";
+
+interface StudentPortalProps {
+  user: SessionUser;
+  onLogout: () => Promise<void>;
+}
+
+interface SemesterChartPoint {
+  label: string;
+  semester: number;
+  average: number;
+  subjectCount: number;
+}
+
+interface PortalTooltipProps {
+  active?: boolean;
+  payload?: ReadonlyArray<{
+    payload?: SemesterChartPoint;
+  }>;
+}
+
+function StudentTrendTooltip({ active, payload }: PortalTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  return (
+    <div className="rounded-xl border border-slate-700 bg-slate-900/95 px-3.5 py-2.5 text-white shadow-premium">
+      <p className="text-xs font-bold text-slate-200">
+        Semester {item.semester}
+      </p>
+      <p className="mt-1 font-mono text-base font-extrabold tabular-nums text-indigo-300">
+        {item.average > 0 ? item.average.toFixed(2) : "Belum ada nilai"}
+      </p>
+      <p className="mt-0.5 text-[11px] text-slate-400">
+        {item.subjectCount} mata pelajaran
+      </p>
+    </div>
+  );
+}
+
+function formatDateTime(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
+  const [portalTab, setPortalTab] = useState<PortalTab>("overview");
+  const [data, setData] = useState<StudentPortalPayload | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [activeSem, setActiveSem] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+  // Correction modal state
+  const [showCorrectionModal, setShowCorrectionModal] = useState(false);
+  const [corrSemester, setCorrSemester] = useState<number>(1);
+  const [corrSubject, setCorrSubject] = useState<string>("");
+  const [corrRequestedScore, setCorrRequestedScore] = useState<string>("");
+  const [corrReason, setCorrReason] = useState<string>("");
+  const [isSubmittingCorr, setIsSubmittingCorr] = useState(false);
+  const [corrError, setCorrError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const showToast = useCallback((type: "success" | "error", text: string) => {
+    setToast({ type, text });
+    window.setTimeout(() => setToast(null), 4200);
+  }, []);
+
+  const fetchPortal = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/student/me", { cache: "no-store" });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Gagal memuat data portal siswa.");
+      }
+      const payload = (await res.json()) as StudentPortalPayload;
+      setData(payload);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Terjadi kesalahan memuat data."
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchPortal();
+  }, [fetchPortal]);
+
+  const student = data?.student ?? null;
+
+  const agg = useMemo(
+    () => aggregateSubjectGrades(student?.subjectGrades ?? []),
+    [student?.subjectGrades]
+  );
+
+  const chartData = useMemo<SemesterChartPoint[]>(() => {
+    if (!student) return [];
+    return [1, 2, 3, 4, 5].map((sem, idx) => ({
+      label: `Sem ${sem}`,
+      semester: sem,
+      average: student.semesters[idx],
+      subjectCount: agg.subjectCountBySemester[idx],
+    }));
+  }, [student, agg.subjectCountBySemester]);
+
+  const yDomain = useMemo<[number, number]>(() => {
+    if (!student) return [60, 100];
+    const nonZero = student.semesters.filter((v) => v > 0);
+    if (nonZero.length === 0) return [60, 100];
+    const min = Math.min(...nonZero);
+    return [Math.max(0, Math.floor((min - 5) / 5) * 5), 100];
+  }, [student]);
+
+  const activeSemesterSubjects = useMemo(() => {
+    if (!student) return [];
+    return student.subjectGrades.filter((g) => g.semester === activeSem);
+  }, [student, activeSem]);
+
+  const subjectsInCorrSemester = useMemo(() => {
+    if (!student) return [];
+    return student.subjectGrades.filter((g) => g.semester === corrSemester);
+  }, [student, corrSemester]);
+
+  const currentRecordedScore = useMemo(() => {
+    const found = subjectsInCorrSemester.find(
+      (g) => g.subjectName === corrSubject
+    );
+    return found ? found.score : null;
+  }, [subjectsInCorrSemester, corrSubject]);
+
+  const openCorrectionFor = (semester: number, subjectName?: string) => {
+    setCorrSemester(semester);
+    const list = (student?.subjectGrades ?? []).filter(
+      (g) => g.semester === semester
+    );
+    const chosen = subjectName ?? list[0]?.subjectName ?? "";
+    setCorrSubject(chosen);
+    const matched = list.find((g) => g.subjectName === chosen);
+    setCorrRequestedScore(matched ? String(matched.score) : "");
+    setCorrReason("");
+    setCorrError(null);
+    setShowCorrectionModal(true);
+  };
+
+  const handleSemesterSelectInModal = (sem: number) => {
+    setCorrSemester(sem);
+    const list = (student?.subjectGrades ?? []).filter(
+      (g) => g.semester === sem
+    );
+    const first = list[0];
+    setCorrSubject(first?.subjectName ?? "");
+    setCorrRequestedScore(first ? String(first.score) : "");
+  };
+
+  const handleSubmitCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingCorr) return;
+    const scoreNum = Number(corrRequestedScore);
+    if (!corrSubject) {
+      setCorrError("Pilih mata pelajaran terlebih dahulu.");
+      return;
+    }
+    if (!Number.isFinite(scoreNum) || scoreNum <= 0 || scoreNum > 100) {
+      setCorrError("Nilai usulan harus berada antara 1 s.d. 100.");
+      return;
+    }
+    if (corrReason.trim().length < 5) {
+      setCorrError("Tuliskan alasan pengajuan minimal 5 karakter.");
+      return;
+    }
+
+    setIsSubmittingCorr(true);
+    setCorrError(null);
+    try {
+      const res = await fetch("/api/corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          semester: corrSemester,
+          subjectName: corrSubject,
+          requestedScore: scoreNum,
+          reason: corrReason.trim(),
+        }),
+      });
+
+      const body = (await res.json()) as {
+        correction?: GradeCorrectionRequestDto;
+        error?: string;
+      };
+      if (!res.ok) {
+        setCorrError(body.error ?? "Gagal mengirim pengajuan pembetulan.");
+        return;
+      }
+
+      setShowCorrectionModal(false);
+      showToast(
+        "success",
+        "Pengajuan pembetulan nilai berhasil dikirim ke Panitia SNBP."
+      );
+      await fetchPortal();
+    } catch {
+      setCorrError("Gagal menghubungi server.");
+    } finally {
+      setIsSubmittingCorr(false);
+    }
+  };
+
+  const heroConfig = useMemo(() => {
+    if (!student) return null;
+    if (student.status === "ELIGIBLE") {
+      return {
+        gradient: "from-emerald-600 via-emerald-700 to-teal-700",
+        badge: "ELIGIBLE SNBP",
+        headline: "Selamat! Anda Masuk Kuota Siswa Eligible SNBP",
+        subtext:
+          "Peringkat nilai rapor Anda berada dalam kuota resmi sekolah. Pastikan seluruh dokumen & konfirmasi resmi telah dilengkapi.",
+      };
+    }
+    if (student.status === "DECLINED") {
+      return {
+        gradient: "from-rose-600 via-rose-700 to-slate-800",
+        badge: "MENGUNDURKAN DIRI",
+        headline: "Status Eligible: Menolak / Mengundurkan Diri",
+        subtext:
+          "Berdasarkan pencatatan Panitia SNBP, Anda tercatat mengundurkan diri dari jalur SNBP dan kursi kuota telah dialihkan ke peringkat berikutnya.",
+      };
+    }
+    if (student.status === "INCOMPLETE_DATA") {
+      return {
+        gradient: "from-amber-600 via-amber-700 to-orange-700",
+        badge: "PERLU VERIFIKASI",
+        headline: "Data Administrasi atau Rapor Belum Lengkap",
+        subtext:
+          student.adminIssues.join(" • ") ||
+          "Segera hubungi Panitia SNBP atau Guru BK untuk melengkapi data Anda.",
+      };
+    }
+    return {
+      gradient: "from-slate-700 via-slate-800 to-indigo-900",
+      badge: "CADANGAN",
+      headline: "Status Saat Ini: Kandidat Cadangan SNBP",
+      subtext:
+        "Nilai Anda berada di luar batas kuota saat ini. Anda berpeluang naik menjadi Eligible apabila terdapat siswa eligible yang mengundurkan diri.",
+    };
+  }, [student]);
+
+  const decisionBadge = useMemo(() => {
+    if (!student) return null;
+    if (student.eligibilityDecision === "ACCEPTED") {
+      return {
+        label: "Diterima (Konfirmasi Resmi)",
+        style: "bg-emerald-500/20 text-emerald-100 border-emerald-300/30",
+      };
+    }
+    if (student.eligibilityDecision === "DECLINED") {
+      return {
+        label: "Menolak / Mengundurkan Diri",
+        style: "bg-rose-500/25 text-rose-100 border-rose-300/30",
+      };
+    }
+    return {
+      label: "Menunggu Konfirmasi Panitia",
+      style: "bg-white/15 text-white border-white/25",
+    };
+  }, [student]);
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] pb-14">
+      {/* Toast */}
+      {toast && (
+        <div className="animate-toast-in fixed right-4 top-4 z-50 flex max-w-sm items-center gap-2.5 rounded-2xl border border-emerald-200 bg-white px-4 py-3.5 text-xs font-semibold text-slate-800 shadow-premium">
+          {toast.type === "success" ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+          )}
+          <span>{toast.text}</span>
+        </div>
+      )}
+
+      {/* Executive Header */}
+      <header className="relative overflow-hidden bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="relative mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 py-5 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-indigo-200 ring-1 ring-white/20">
+              <GraduationCap className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">
+                  Portal Siswa • SISWA
+                </span>
+                {data && (
+                  <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-200">
+                    TA {data.school.academicYear}
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 text-lg font-extrabold tracking-tight text-white sm:text-xl">
+                {data?.school.name ?? "Portal Siswa SNPMB (SNBP)"}
+              </h1>
+              <p className="text-xs text-slate-300">
+                {data ? `NPSN ${data.school.npsn} • ` : ""}
+                <span className="font-semibold text-white">{user.name}</span> (
+                <span className="font-mono tabular-nums text-indigo-200">
+                  {user.username}
+                </span>
+                )
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void onLogout()}
+            className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-500/20 hover:border-rose-400/40 sm:self-center"
+          >
+            <LogOut className="h-4 w-4" />
+            Keluar
+          </button>
+        </div>
+      </header>
+
+      {/* Internal Portal Navigation Tabs */}
+      {student && (
+        <div className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
+          <div className="mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6 lg:px-8">
+            <button
+              type="button"
+              onClick={() => setPortalTab("overview")}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                portalTab === "overview"
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <BookOpen className="h-4 w-4" />
+              Ringkasan & Nilai Rapor
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPortalTab("choices")}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                portalTab === "choices"
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <Compass className="h-4 w-4" />
+              Pilihan Jurusan & Acuan Keketatan SNPMB
+              {(() => {
+                const count =
+                  (student.universityChoice1Program ? 1 : 0) +
+                  (student.universityChoice2Program ? 1 : 0);
+                return (
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                      count === 2
+                        ? portalTab === "choices"
+                          ? "bg-emerald-500/30 text-emerald-200"
+                          : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        : count === 1
+                        ? portalTab === "choices"
+                          ? "bg-indigo-500/30 text-indigo-200"
+                          : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
+                        : portalTab === "choices"
+                        ? "bg-white/20 text-white"
+                        : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                    }`}
+                  >
+                    {count > 0 ? `${count}/2 Terisi` : "Belum Diisi"}
+                  </span>
+                );
+              })()}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main */}
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
+        {isLoading ? (
+          <div className="space-y-5">
+            <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+            <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          </div>
+        ) : loadError || !data || !student || !heroConfig ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-white px-6 py-16 text-center shadow-soft">
+            <AlertTriangle className="h-8 w-8 text-rose-500" />
+            <h2 className="mt-3 text-base font-bold text-slate-900">
+              Gagal Memuat Portal Siswa
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-slate-500">
+              {loadError ?? "Data siswa tidak ditemukan."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void fetchPortal()}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Coba Lagi
+            </button>
+          </div>
+        ) : portalTab === "choices" ? (
+          <UniversityChoicesSection
+            student={student}
+            school={data.school}
+            onPortalUpdated={(updatedPortal) => setData(updatedPortal)}
+            onNotify={showToast}
+          />
+        ) : (
+          <>
+            {/* 1. Status Eligibility Hero Banner */}
+            <section
+              className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${heroConfig.gradient} p-6 text-white shadow-premium sm:p-7`}
+            >
+              <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+              <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                <div className="max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold tracking-wider">
+                      {heroConfig.badge}
+                    </span>
+                    {decisionBadge && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${decisionBadge.style}`}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        Konfirmasi: {decisionBadge.label}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="mt-3 text-xl font-extrabold tracking-tight sm:text-2xl">
+                    {heroConfig.headline}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-white/85 sm:text-sm">
+                    {heroConfig.subtext}
+                  </p>
+                  {student.decisionReason && (
+                    <p className="mt-2 rounded-xl border border-white/20 bg-black/15 px-3.5 py-2 text-xs text-white/90">
+                      <span className="font-bold">Catatan Panitia:</span>{" "}
+                      {student.decisionReason}
+                    </p>
+                  )}
+                </div>
+
+                {/* Key Numbers */}
+                <div className="grid shrink-0 grid-cols-3 gap-2.5 sm:gap-3">
+                  <div className="rounded-2xl border border-white/15 bg-black/15 p-3.5 text-center backdrop-blur-sm">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                      Peringkat
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums">
+                      {student.rank !== null ? `#${student.rank}` : "—"}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/75">
+                      Kuota {data.quota.quotaSeats} kursi
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/15 bg-black/15 p-3.5 text-center backdrop-blur-sm">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                      Rerata S1–S5
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums">
+                      {student.averageScore > 0
+                        ? student.averageScore.toFixed(2)
+                        : "—"}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/75">
+                      {student.major}
+                    </p>
+                  </div>
+
+                  <div className="rounded-2xl border border-white/15 bg-black/15 p-3.5 text-center backdrop-blur-sm">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                      Cutoff Kuota
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums">
+                      {data.cutoffScore !== null
+                        ? data.cutoffScore.toFixed(2)
+                        : "—"}
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-white/75">
+                      Akreditasi {data.school.accreditation}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Compact Target Choices Preview inside Hero */}
+              <div className="relative mt-4 flex flex-col justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm sm:flex-row sm:items-center">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/70">
+                      Pilihan 1:
+                    </span>{" "}
+                    {student.universityChoice1Program ? (
+                      <span className="font-bold text-white">
+                        {student.universityChoice1Program}
+                        <span className="font-normal text-white/80">
+                          {" "}
+                          — {student.universityChoice1Name}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="italic text-white/70">Belum dipilih</span>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/70">
+                      Pilihan 2:
+                    </span>{" "}
+                    {student.universityChoice2Program ? (
+                      <span className="font-bold text-white">
+                        {student.universityChoice2Program}
+                        <span className="font-normal text-white/80">
+                          {" "}
+                          — {student.universityChoice2Name}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="italic text-white/70">Belum dipilih</span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPortalTab("choices")}
+                  className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/25 sm:self-center"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  Atur Pilihan & Cek Keketatan
+                </button>
+              </div>
+
+              {/* Informative Notice */}
+              <div className="relative mt-5 flex items-start gap-2.5 rounded-xl border border-white/20 bg-black/20 px-4 py-3 text-xs text-white/95">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                <span>
+                  Konfirmasi <strong>Terima / Tolak Eligible</strong> hanya
+                  dapat diinputkan oleh <strong>Panitia SNBP</strong> atau{" "}
+                  <strong>Admin Sekolah</strong> berdasarkan surat pernyataan
+                  resmi bermeterai dari siswa/orang tua.
+                </span>
+              </div>
+            </section>
+
+            {/* 2. Grafik Perkembangan Nilai & Ringkasan */}
+            <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft lg:col-span-8 sm:p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                      Grafik Perkembangan Nilai Rapor Semester 1–5
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Lintasan rata-rata nilai seluruh mata pelajaran tiap
+                      semester
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-mono text-xs font-bold tabular-nums ${
+                      student.trendSlope > 0
+                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        : student.trendSlope < 0
+                        ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {student.trendSlope >= 0 ? (
+                      <TrendingUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <TrendingDown className="h-3.5 w-3.5" />
+                    )}
+                    Tren S5 − S1: {student.trendSlope >= 0 ? "+" : ""}
+                    {student.trendSlope.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart
+                      data={chartData}
+                      margin={{ top: 12, right: 20, left: 0, bottom: 4 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#e2e8f0"
+                      />
+                      <XAxis
+                        dataKey="label"
+                        tick={{ fill: "#64748b", fontSize: 11, fontWeight: 600 }}
+                        axisLine={{ stroke: "#cbd5e1" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        domain={yDomain}
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={40}
+                      />
+                      <Tooltip content={<StudentTrendTooltip />} />
+                      {student.averageScore > 0 && (
+                        <ReferenceLine
+                          y={student.averageScore}
+                          stroke="#6366f1"
+                          strokeDasharray="4 4"
+                          strokeWidth={1.5}
+                        />
+                      )}
+                      <Line
+                        type="monotone"
+                        dataKey="average"
+                        stroke="#4f46e5"
+                        strokeWidth={3}
+                        dot={{
+                          r: 5,
+                          fill: "#ffffff",
+                          stroke: "#4f46e5",
+                          strokeWidth: 2.5,
+                        }}
+                        activeDot={{ r: 7, fill: "#4f46e5" }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* Right Admin & Achievements Summary */}
+              <div className="flex flex-col gap-4 lg:col-span-4">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Kelengkapan Administrasi
+                  </h4>
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Verifikasi NISN
+                      </span>
+                      {student.hasValidNisn ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" /> Valid
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200">
+                          <XCircle className="h-3 w-3" /> Belum Valid
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Nilai TKA Kemendikdasmen
+                      </span>
+                      {student.hasTkaScore ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                          <CheckCircle2 className="h-3 w-3" /> Tersedia
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-rose-200">
+                          <XCircle className="h-3 w-3" /> Belum Ada
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft">
+                  <div className="flex items-center justify-between">
+                    <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                      <Award className="h-4 w-4 text-amber-500" />
+                      Poin Prestasi (Top 3)
+                    </h4>
+                    <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-amber-700">
+                      {student.achievementPoints.toFixed(0)} pt
+                    </span>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {student.achievements.length === 0 ? (
+                      <p className="text-xs text-slate-400">
+                        Belum ada prestasi yang tercatat di sistem.
+                      </p>
+                    ) : (
+                      student.achievements.slice(0, 4).map((a, idx) => (
+                        <div
+                          key={a.id ?? idx}
+                          className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs"
+                        >
+                          <div className="min-w-0 pr-2">
+                            <p className="truncate font-semibold text-slate-800">
+                              {a.title}
+                            </p>
+                            <p className="text-[10px] text-slate-500">
+                              Tingkat {a.level}
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-amber-700">
+                            +{a.points}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 3. Cek Nilai Rapor S1-S5 (Read-Only) */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft">
+              <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
+                    <BookOpen className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                      Cek Rincian Nilai Rapor Semester 1–5 (Hanya Baca)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Periksa kesesuaian nilai rapor fisik Anda. Jika ditemukan
+                      selisih, klik <strong>Ajukan Pembetulan</strong>.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openCorrectionFor(activeSem)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+                >
+                  <FileEdit className="h-3.5 w-3.5" />
+                  Ajukan Pembetulan Nilai
+                </button>
+              </div>
+
+              {/* Semester Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-100 bg-slate-50/60 px-5 py-3 sm:px-6">
+                {([1, 2, 3, 4, 5] as const).map((sem) => {
+                  const isActive = activeSem === sem;
+                  const semAvg = student.semesters[sem - 1];
+                  return (
+                    <button
+                      key={sem}
+                      type="button"
+                      onClick={() => setActiveSem(sem)}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                        isActive
+                          ? "bg-slate-900 text-white shadow-sm"
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>Semester {sem}</span>
+                      <span
+                        className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                          isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {semAvg > 0 ? semAvg.toFixed(1) : "—"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Subject Table */}
+              <div className="p-5 sm:p-6">
+                {activeSemesterSubjects.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-amber-200 bg-amber-50/40 py-10 text-center text-xs text-amber-800">
+                    Belum ada nilai mata pelajaran yang tercatat pada Semester{" "}
+                    {activeSem}.
+                  </div>
+                ) : (
+                  <div className="overflow-hidden rounded-xl border border-slate-200">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <th className="px-4 py-3">Mata Pelajaran</th>
+                          <th className="px-4 py-3 text-right">Nilai Rapor</th>
+                          <th className="px-4 py-3 text-right">Tindakan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activeSemesterSubjects.map((g, idx) => (
+                          <tr
+                            key={g.id ?? `${g.subjectName}-${idx}`}
+                            className="hover:bg-slate-50/80"
+                          >
+                            <td className="px-4 py-3 font-medium text-slate-800">
+                              {g.subjectName}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
+                              {g.score.toFixed(2)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openCorrectionFor(activeSem, g.subjectName)
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50"
+                              >
+                                <FileEdit className="h-3 w-3" />
+                                Ajukan Pembetulan
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* 4. Riwayat Pengajuan Pembetulan Nilai */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                    Riwayat Pengajuan Pembetulan Nilai Anda
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Pantau status verifikasi dari Panitia SNBP atau Admin
+                    Sekolah
+                  </p>
+                </div>
+                <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold tabular-nums text-slate-600">
+                  {data.correctionRequests.length} pengajuan
+                </span>
+              </div>
+
+              {data.correctionRequests.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-10 text-center text-xs text-slate-500">
+                  Anda belum pernah mengirim pengajuan pembetulan nilai.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {data.correctionRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700 ring-1 ring-indigo-200">
+                              Semester {req.semester}
+                            </span>
+                            <span className="text-sm font-bold text-slate-900">
+                              {req.subjectName}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-slate-600">
+                            Usulan perubahan:{" "}
+                            <span className="font-mono font-bold tabular-nums text-slate-500 line-through">
+                              {req.currentScore.toFixed(2)}
+                            </span>{" "}
+                            →{" "}
+                            <span className="font-mono font-extrabold tabular-nums text-indigo-700">
+                              {req.requestedScore.toFixed(2)}
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-1">
+                          {req.status === "PENDING" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                              <Clock className="h-3 w-3" />
+                              Menunggu Verifikasi
+                            </span>
+                          ) : req.status === "APPROVED" ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3" />
+                              Disetujui & Diperbarui
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                              <XCircle className="h-3 w-3" />
+                              Ditolak
+                            </span>
+                          )}
+                          <span className="text-[10px] text-slate-400">
+                            {formatDateTime(req.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="mt-2.5 rounded-lg bg-white px-3 py-2 text-xs text-slate-700 ring-1 ring-slate-200/70">
+                        <span className="font-semibold text-slate-500">
+                          Alasan Anda:
+                        </span>{" "}
+                        {req.reason}
+                      </p>
+
+                      {(req.reviewNote || req.reviewedBy) && (
+                        <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs text-indigo-900">
+                          <span className="font-bold">
+                            Catatan Verifikator
+                            {req.reviewedBy ? ` (${req.reviewedBy})` : ""}:
+                          </span>{" "}
+                          {req.reviewNote ?? "Telah diverifikasi."}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {/* Modal Pengajuan Pembetulan Nilai */}
+      {showCorrectionModal && student && (
+        <div
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => !isSubmittingCorr && setShowCorrectionModal(false)}
+        >
+          <div
+            className="animate-modal-in w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-premium"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 bg-slate-900 px-6 py-4 text-white">
+              <div>
+                <h3 className="text-base font-bold">
+                  Ajukan Pembetulan Nilai Rapor
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-300">
+                  Pengajuan akan diperiksa oleh Panitia SNBP berdasarkan buku
+                  rapor asli.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCorrectionModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitCorrection} className="space-y-4 p-6">
+              {corrError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  {corrError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Semester
+                  </label>
+                  <select
+                    value={corrSemester}
+                    onChange={(e) =>
+                      handleSemesterSelectInModal(Number(e.target.value))
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  >
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <option key={s} value={s}>
+                        Semester {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Mata Pelajaran
+                  </label>
+                  <select
+                    value={corrSubject}
+                    onChange={(e) => {
+                      const subj = e.target.value;
+                      setCorrSubject(subj);
+                      const found = subjectsInCorrSemester.find(
+                        (g) => g.subjectName === subj
+                      );
+                      if (found) setCorrRequestedScore(String(found.score));
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  >
+                    {subjectsInCorrSemester.length === 0 ? (
+                      <option value="">Tidak ada mapel</option>
+                    ) : (
+                      subjectsInCorrSemester.map((g, idx) => (
+                        <option key={g.id ?? idx} value={g.subjectName}>
+                          {g.subjectName}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Nilai Tercatat Saat Ini
+                  </label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={
+                      currentRecordedScore !== null
+                        ? currentRecordedScore.toFixed(2)
+                        : "—"
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 font-mono text-sm font-bold tabular-nums text-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Nilai Seharusnya (0–100)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    step="0.01"
+                    value={corrRequestedScore}
+                    onChange={(e) => setCorrRequestedScore(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 font-mono text-sm font-bold tabular-nums text-indigo-700 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Alasan / Bukti Catatan Rapor
+                </label>
+                <textarea
+                  rows={3}
+                  value={corrReason}
+                  onChange={(e) => setCorrReason(e.target.value)}
+                  placeholder="Contoh: Pada buku rapor fisik halaman 12 tertera nilai 92, bukan 88. Siap menunjukkan rapor asli ke wali kelas/panitia."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowCorrectionModal(false)}
+                  disabled={isSubmittingCorr}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingCorr || !corrSubject}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {isSubmittingCorr ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  Kirim Pengajuan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

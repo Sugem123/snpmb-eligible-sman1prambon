@@ -1,0 +1,37 @@
+services:
+  snpmb-db:
+    image: postgres:16-alpine
+    container_name: snpmb-eligible-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: snpmb
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-snpmb_sman1prambon_2026}
+      POSTGRES_DB: snpmb_eligible
+      TZ: Asia/Jakarta
+    volumes:
+      - snpmb_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U snpmb -d snpmb_eligible"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  snpmb-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: snpmb-eligible-app
+    restart: unless-stopped
+    depends_on:
+      snpmb-db:
+        condition: service_healthy
+    ports:
+      - "8106:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://snpmb:${POSTGRES_PASSWORD:-snpmb_sman1prambon_2026}@snpmb-db:5432/snpmb_eligible?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:-snpmb-sman1prambon-prod-secret-2026-x9k2}
+      TZ: Asia/Jakarta
+
+volumes:
+  snpmb_pgdata:

@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Accreditation {
+  A
+  B
+  C
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  NOT_ELIGIBLE
+  INCOMPLETE_DATA
+  DECLINED
+}
+
+enum EligibilityDecision {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum UserRole {
+  ADMIN
+  PANITIA
+  SISWA
+}
+
+model SchoolConfig {
+  id                       String        @id @default(cuid())
+  npsn                     String        @unique
+  name                     String
+  accreditation            Accreditation @default(A)
+  usesERapor               Boolean       @default(true)
+  totalGrade12             Int
+  academicYear             String        @default("2025/2026")
+  useAchievementTieBreaker Boolean       @default(true)
+  updatedAt                DateTime      @updatedAt
+  students                 Student[]
+}
+
+model Student {
+  id                  String                   @id @default(cuid())
+  nisn                String                   @unique
+  name                String
+  major               String
+  hasValidNisn        Boolean                  @default(true)
+  hasTkaScore         Boolean                  @default(true)
+  sem1Avg             Float                    @default(0)
+  sem2Avg             Float                    @default(0)
+  sem3Avg             Float                    @default(0)
+  sem4Avg             Float                    @default(0)
+  sem5Avg             Float                    @default(0)
+  overallAvg          Float                    @default(0)
+  achievementPts      Float                    @default(0)
+  rank                Int?
+  status              EligibilityStatus        @default(INCOMPLETE_DATA)
+  eligibilityDecision      EligibilityDecision      @default(PENDING)
+  decisionReason           String?
+  decisionUpdatedAt        DateTime?
+  decisionUpdatedBy        String?
+  universityChoice1Id      String?
+  universityChoice1Name    String?
+  universityChoice1Program String?
+  universityChoice2Id      String?
+  universityChoice2Name    String?
+  universityChoice2Program String?
+  schoolId                 String
+  school              SchoolConfig             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subjectGrades       SubjectGrade[]
+  achievements        Achievement[]
+  correctionRequests  GradeCorrectionRequest[]
+  user                User?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+}
+
+model SubjectGrade {
+  id          String  @id @default(cuid())
+  semester    Int
+  subjectName String
+  score       Float
+  studentId   String
+  student     Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, semester, subjectName])
+}
+
+model Achievement {
+  id        String  @id @default(cuid())
+  title     String
+  level     String
+  points    Float
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model GradeCorrectionRequest {
+  id             String           @id @default(cuid())
+  studentId      String
+  student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  semester       Int
+  subjectName    String
+  currentScore   Float
+  requestedScore Float
+  reason         String
+  status         CorrectionStatus @default(PENDING)
+  reviewNote     String?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(SISWA)
+  isActive     Boolean  @default(true)
+  studentId    String?  @unique
+  student      Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

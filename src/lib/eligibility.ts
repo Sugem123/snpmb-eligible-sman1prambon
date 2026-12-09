@@ -1,0 +1,354 @@
+export type Accreditation = "A" | "B" | "C";
+
+export type EligibilityStatus =
+  | "ELIGIBLE"
+  | "NOT_ELIGIBLE"
+  | "INCOMPLETE_DATA"
+  | "DECLINED";
+
+export type EligibilityDecision = "PENDING" | "ACCEPTED" | "DECLINED";
+
+export interface SubjectGradeInput {
+  id?: string;
+  semester: number;
+  subjectName: string;
+  score: number;
+}
+
+export interface AchievementInput {
+  id?: string;
+  title: string;
+  level: string;
+  points: number;
+}
+
+export interface SchoolQuotaInput {
+  accreditation: Accreditation;
+  usesERapor: boolean;
+  totalStudents: number;
+}
+
+export interface SchoolQuotaResult {
+  basePercent: number;
+  bonusPercent: number;
+  totalPercent: number;
+  quotaSeats: number;
+}
+
+export interface StudentRecord {
+  id: string;
+  nisn: string;
+  name: string;
+  major: string;
+  hasValidNisn: boolean;
+  hasTkaScore: boolean;
+  semesters: [number, number, number, number, number];
+  achievementPoints: number;
+  eligibilityDecision?: EligibilityDecision;
+}
+
+export interface RankedStudent extends StudentRecord {
+  eligibilityDecision: EligibilityDecision;
+  averageScore: number;
+  trendSlope: number;
+  rank: number | null;
+  status: EligibilityStatus;
+  adminIssues: string[];
+}
+
+export interface AggregatedGradesResult {
+  semesters: [number, number, number, number, number];
+  sem1Avg: number;
+  sem2Avg: number;
+  sem3Avg: number;
+  sem4Avg: number;
+  sem5Avg: number;
+  overallAvg: number;
+  hasCompleteSemesters: boolean;
+  subjectCountBySemester: [number, number, number, number, number];
+}
+
+export interface EligibilitySummary {
+  totalStudents: number;
+  validCount: number;
+  eligibleCount: number;
+  notEligibleCount: number;
+  incompleteCount: number;
+  declinedCount: number;
+  acceptedCount: number;
+  pendingDecisionCount: number;
+}
+
+export interface EligibilityEvaluationResult {
+  quota: SchoolQuotaResult;
+  ranked: RankedStudent[];
+  cutoffScore: number | null;
+  summary: EligibilitySummary;
+}
+
+const ACCREDITATION_PERCENT: Record<Accreditation, number> = {
+  A: 40,
+  B: 25,
+  C: 5,
+};
+
+export function round2(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export function isValidNisnFormat(nisn: string): boolean {
+  return /^\d{8,10}$/.test(nisn.trim());
+}
+
+/**
+ * Mengagregasi nilai per mata pelajaran (Semester 1-5) menjadi rata-rata tiap semester
+ * dan rata-rata keseluruhan sesuai aturan pengolahan rapor SNPMB.
+ */
+export function aggregateSubjectGrades(
+  grades: SubjectGradeInput[]
+): AggregatedGradesResult {
+  const buckets: [number[], number[], number[], number[], number[]] = [
+    [],
+    [],
+    [],
+    [],
+    [],
+  ];
+
+  for (const grade of grades) {
+    if (
+      !Number.isInteger(grade.semester) ||
+      grade.semester < 1 ||
+      grade.semester > 5
+    ) {
+      continue;
+    }
+    if (!Number.isFinite(grade.score) || grade.score <= 0 || grade.score > 100) {
+      continue;
+    }
+    const idx = grade.semester - 1;
+    buckets[idx].push(grade.score);
+  }
+
+  const subjectCountBySemester: [number, number, number, number, number] = [
+    buckets[0].length,
+    buckets[1].length,
+    buckets[2].length,
+    buckets[3].length,
+    buckets[4].length,
+  ];
+
+  const semesters: [number, number, number, number, number] = [
+    buckets[0].length > 0
+      ? round2(buckets[0].reduce((acc, s) => acc + s, 0) / buckets[0].length)
+      : 0,
+    buckets[1].length > 0
+      ? round2(buckets[1].reduce((acc, s) => acc + s, 0) / buckets[1].length)
+      : 0,
+    buckets[2].length > 0
+      ? round2(buckets[2].reduce((acc, s) => acc + s, 0) / buckets[2].length)
+      : 0,
+    buckets[3].length > 0
+      ? round2(buckets[3].reduce((acc, s) => acc + s, 0) / buckets[3].length)
+      : 0,
+    buckets[4].length > 0
+      ? round2(buckets[4].reduce((acc, s) => acc + s, 0) / buckets[4].length)
+      : 0,
+  ];
+
+  const hasCompleteSemesters = subjectCountBySemester.every((count) => count > 0);
+  const hasAnyGrade = subjectCountBySemester.some((count) => count > 0);
+  const overallAvg = hasAnyGrade
+    ? round2(
+        (semesters[0] + semesters[1] + semesters[2] + semesters[3] + semesters[4]) /
+          5
+      )
+    : 0;
+
+  return {
+    semesters,
+    sem1Avg: semesters[0],
+    sem2Avg: semesters[1],
+    sem3Avg: semesters[2],
+    sem4Avg: semesters[3],
+    sem5Avg: semesters[4],
+    overallAvg,
+    hasCompleteSemesters,
+    subjectCountBySemester,
+  };
+}
+
+/**
+ * Menghitung total poin prestasi dari maksimal 3 prestasi terbaik.
+ */
+export function calculateTopAchievementPoints(
+  achievements: Pick<AchievementInput, "points">[]
+): number {
+  const validPoints = achievements
+    .map((item) => item.points)
+    .filter((pts) => Number.isFinite(pts) && pts > 0)
+    .sort((a, b) => b - a)
+    .slice(0, 3);
+
+  return round2(validPoints.reduce((acc, pts) => acc + pts, 0));
+}
+
+/**
+ * Menghitung persentase dan jumlah kursi kuota SNBP sekolah berdasarkan akreditasi & e-Rapor.
+ */
+export function calculateSchoolQuota(input: SchoolQuotaInput): SchoolQuotaResult {
+  const basePercent = ACCREDITATION_PERCENT[input.accreditation];
+  const bonusPercent = input.usesERapor ? 5 : 0;
+  const totalPercent = basePercent + bonusPercent;
+  const safeTotalStudents = Math.max(0, Math.floor(input.totalStudents));
+  const quotaSeats = Math.ceil((safeTotalStudents * totalPercent) / 100);
+
+  return {
+    basePercent,
+    bonusPercent,
+    totalPercent,
+    quotaSeats,
+  };
+}
+
+/**
+ * Mengevaluasi syarat administrasi, memeringkatkan kandidat aktif dengan tie-breaker SNPMB,
+ * mengecualikan siswa yang menolak eligible (DECLINED) agar kursi kuota otomatis bergeser
+ * ke peringkat cadangan berikutnya, dan menetapkan status ELIGIBLE / NOT_ELIGIBLE / DECLINED / INCOMPLETE_DATA.
+ */
+export function evaluateEligibility(
+  students: StudentRecord[],
+  quotaInput: SchoolQuotaInput,
+  useAchievementTieBreaker = true
+): EligibilityEvaluationResult {
+  const quota = calculateSchoolQuota(quotaInput);
+
+  const activeCandidates: RankedStudent[] = [];
+  const declinedCandidates: RankedStudent[] = [];
+  const invalidCandidates: RankedStudent[] = [];
+
+  for (const student of students) {
+    const decision: EligibilityDecision = student.eligibilityDecision ?? "PENDING";
+    const nisnValid = student.hasValidNisn && isValidNisnFormat(student.nisn);
+    const validSemesters =
+      student.semesters.length === 5 &&
+      student.semesters.every((s) => Number.isFinite(s) && s > 0 && s <= 100);
+
+    const adminIssues: string[] = [];
+    if (!nisnValid) {
+      adminIssues.push("NISN tidak valid (harus 8-10 digit & terverifikasi)");
+    }
+    if (!student.hasTkaScore) {
+      adminIssues.push("Nilai TKA Kemendikdasmen belum tersedia");
+    }
+    if (!validSemesters) {
+      adminIssues.push("Nilai rapor Semester 1-5 belum lengkap");
+    }
+
+    const hasAnySemester = student.semesters.some(
+      (s) => Number.isFinite(s) && s > 0
+    );
+    const averageScore = hasAnySemester
+      ? round2(
+          student.semesters.reduce(
+            (acc, val) => acc + (Number.isFinite(val) ? val : 0),
+            0
+          ) / 5
+        )
+      : 0;
+    const trendSlope = round2(
+      (Number.isFinite(student.semesters[4]) ? student.semesters[4] : 0) -
+        (Number.isFinite(student.semesters[0]) ? student.semesters[0] : 0)
+    );
+
+    const candidate: RankedStudent = {
+      ...student,
+      eligibilityDecision: decision,
+      averageScore,
+      trendSlope,
+      rank: null,
+      status: "INCOMPLETE_DATA",
+      adminIssues,
+    };
+
+    if (adminIssues.length > 0) {
+      invalidCandidates.push(candidate);
+    } else if (decision === "DECLINED") {
+      declinedCandidates.push({
+        ...candidate,
+        rank: null,
+        status: "DECLINED",
+      });
+    } else {
+      activeCandidates.push(candidate);
+    }
+  }
+
+  activeCandidates.sort((a, b) => {
+    if (b.averageScore !== a.averageScore) {
+      return b.averageScore - a.averageScore;
+    }
+    if (useAchievementTieBreaker && b.achievementPoints !== a.achievementPoints) {
+      return b.achievementPoints - a.achievementPoints;
+    }
+    if (b.trendSlope !== a.trendSlope) {
+      return b.trendSlope - a.trendSlope;
+    }
+    return a.nisn.localeCompare(b.nisn);
+  });
+
+  declinedCandidates.sort((a, b) => {
+    if (b.averageScore !== a.averageScore) {
+      return b.averageScore - a.averageScore;
+    }
+    return a.nisn.localeCompare(b.nisn);
+  });
+
+  invalidCandidates.sort((a, b) => a.nisn.localeCompare(b.nisn));
+
+  let cutoffScore: number | null = null;
+  let eligibleCount = 0;
+  let notEligibleCount = 0;
+  let acceptedCount = 0;
+  let pendingDecisionCount = 0;
+
+  const rankedActive = activeCandidates.map((student, index): RankedStudent => {
+    const rank = index + 1;
+    const isEligible = rank <= quota.quotaSeats;
+    if (isEligible) {
+      eligibleCount += 1;
+      cutoffScore = student.averageScore;
+      if (student.eligibilityDecision === "ACCEPTED") {
+        acceptedCount += 1;
+      } else {
+        pendingDecisionCount += 1;
+      }
+    } else {
+      notEligibleCount += 1;
+    }
+    return {
+      ...student,
+      rank,
+      status: isEligible ? "ELIGIBLE" : "NOT_ELIGIBLE",
+    };
+  });
+
+  const ranked = [...rankedActive, ...declinedCandidates, ...invalidCandidates];
+
+  return {
+    quota,
+    ranked,
+    cutoffScore,
+    summary: {
+      totalStudents: students.length,
+      validCount: activeCandidates.length + declinedCandidates.length,
+      eligibleCount,
+      notEligibleCount,
+      incompleteCount: invalidCandidates.length,
+      declinedCount: declinedCandidates.length,
+      acceptedCount,
+      pendingDecisionCount,
+    },
+  };
+}
