@@ -241,6 +241,154 @@ function SearchablePtnPicker({
   );
 }
 
+interface SearchableProdiPickerProps {
+  programs: KeketatanProgramItem[];
+  selectedProgram: string;
+  disabled?: boolean;
+  onSelect: (programName: string) => void;
+  onChangeManual: (programName: string) => void;
+}
+
+function SearchableProdiPicker({
+  programs,
+  selectedProgram,
+  disabled,
+  onSelect,
+  onChangeManual,
+}: SearchableProdiPickerProps) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return programs;
+    return programs.filter((p) =>
+      `${p.prodiName} ${p.jenjang}`.toLowerCase().includes(q)
+    );
+  }, [programs, search]);
+
+  if (programs.length === 0) {
+    return (
+      <input
+        type="text"
+        value={selectedProgram}
+        disabled={disabled}
+        onChange={(e) => onChangeManual(e.target.value)}
+        placeholder={
+          disabled
+            ? "Pilih Perguruan Tinggi terlebih dahulu..."
+            : "Ketik nama Program Studi / Jurusan tujuan..."
+        }
+        className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+      />
+    );
+  }
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-left text-sm transition hover:border-indigo-300 hover:bg-white focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:bg-slate-100"
+      >
+        <span
+          className={`truncate ${
+            selectedProgram
+              ? "font-semibold text-slate-900"
+              : "text-slate-400"
+          }`}
+        >
+          {selectedProgram ||
+            `Pilih dari ${programs.length} Program Studi resmi 2026...`}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-slate-400 transition ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-premium">
+          <div className="border-b border-slate-100 p-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari program studi atau jenjang (S1/D4/D3)..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-60 overflow-y-auto p-1">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-4 text-center text-xs text-slate-500">
+                Program studi tidak ditemukan.
+              </div>
+            ) : (
+              filtered.map((p) => {
+                const isSelected =
+                  selectedProgram.toLowerCase() === p.prodiName.toLowerCase();
+                const tierInfo = tierBadgeStyle(p.tier);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(p.prodiName);
+                      setOpen(false);
+                      setSearch("");
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                      isSelected
+                        ? "bg-indigo-50 text-indigo-900"
+                        : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900">
+                        {p.prodiName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {p.jenjang} • Daya Tampung {p.dayaTampung} • Peminat{" "}
+                        {p.peminat.toLocaleString("id-ID")}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums ${tierInfo.className}`}
+                    >
+                      {p.keketatan.toFixed(1)}%
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function UniversityChoicesSection({
   student,
   school,
@@ -275,8 +423,12 @@ export default function UniversityChoicesSection({
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [prodiSuggestions1, setProdiSuggestions1] = useState<string[]>([]);
-  const [prodiSuggestions2, setProdiSuggestions2] = useState<string[]>([]);
+  const [prodiSuggestions1, setProdiSuggestions1] = useState<
+    KeketatanProgramItem[]
+  >([]);
+  const [prodiSuggestions2, setProdiSuggestions2] = useState<
+    KeketatanProgramItem[]
+  >([]);
 
   // Sync drafts if student prop changes
   useEffect(() => {
@@ -404,12 +556,12 @@ export default function UniversityChoicesSection({
     void fetchKeketatan(0, false);
   }, [fetchKeketatan]);
 
-  // Fetch prodi suggestions whenever a PTN matching keketatan dataset is selected in Choice 1 or 2
+  // Fetch full 2026 SNBP prodi list whenever a PTN matching keketatan dataset is selected
   const loadProdiSuggestions = useCallback(
     async (
       datasetUniId: string | null,
       uniName: string,
-      setter: (list: string[]) => void
+      setter: (list: KeketatanProgramItem[]) => void
     ) => {
       if (!datasetUniId && !uniName.trim()) {
         setter([]);
@@ -426,18 +578,18 @@ export default function UniversityChoicesSection({
       }
       try {
         const res = await fetch(
-          `/api/keketatan?jalur=${kJalur}&university=${encodeURIComponent(
+          `/api/keketatan?jalur=snbp&university=${encodeURIComponent(
             matched.id
-          )}&limit=100&sortBy=nama_asc`
+          )}&limit=250&sortBy=nama_asc`
         );
         if (!res.ok) return;
         const data = (await res.json()) as KeketatanSearchResponse;
-        setter(data.items.map((i) => i.prodiName));
+        setter(data.items);
       } catch {
         setter([]);
       }
     },
-    [kUniversities, kJalur]
+    [kUniversities]
   );
 
   useEffect(() => {
@@ -557,10 +709,9 @@ export default function UniversityChoicesSection({
     slot: 1 | 2,
     draft: ChoiceDraft,
     setDraft: React.Dispatch<React.SetStateAction<ChoiceDraft>>,
-    suggestions: string[]
+    suggestions: KeketatanProgramItem[]
   ) => {
     const isPrimary = slot === 1;
-    const datalistId = `prodi-suggestions-${slot}`;
 
     return (
       <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
@@ -584,8 +735,8 @@ export default function UniversityChoicesSection({
                 </h4>
                 <p className="text-[11px] text-slate-500">
                   {isPrimary
-                    ? "Program studi target utama Anda"
-                    : "Program studi cadangan/strategi"}
+                    ? "Pilih PTN lalu tentukan Program Studi target utama"
+                    : "Pilih PTN lalu tentukan Program Studi cadangan"}
                 </p>
               </div>
             </div>
@@ -610,56 +761,11 @@ export default function UniversityChoicesSection({
           </div>
 
           <div className="mt-4 space-y-4">
-            {/* 1. Program Studi / Jurusan (Primary field) */}
-            <div>
-              <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800">
-                <span>Program Studi / Jurusan Tujuan</span>
-                {suggestions.length > 0 && (
-                  <span className="text-[10px] font-semibold text-indigo-600">
-                    {suggestions.length} prodi tersedia
-                  </span>
-                )}
-              </label>
-              <input
-                type="text"
-                list={datalistId}
-                value={draft.program}
-                onChange={(e) => {
-                  setDraft((prev) => ({ ...prev, program: e.target.value }));
-                  setSaveError(null);
-                }}
-                placeholder="Contoh: Teknik Informatika, Kedokteran, Manajemen"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              />
-              <datalist id={datalistId}>
-                {suggestions.map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
-
-              {suggestions.length > 0 && !draft.program && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {suggestions.slice(0, 4).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() =>
-                        setDraft((prev) => ({ ...prev, program: s }))
-                      }
-                      className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
-                    >
-                      + {s}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* 2. Perguruan Tinggi (PTN) */}
+            {/* 1. Perguruan Tinggi (PTN) — Dipilih PERTAMA */}
             <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-700">
-                  Perguruan Tinggi Negeri (PTN)
+                <label className="text-xs font-bold text-slate-800">
+                  1. Perguruan Tinggi Negeri (PTN)
                 </label>
                 <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-[10px] font-bold">
                   <button
@@ -673,7 +779,7 @@ export default function UniversityChoicesSection({
                         : "text-slate-500 hover:text-slate-800"
                     }`}
                   >
-                    Daftar 143 PTN
+                    Daftar {allUniversities.length || 149} PTN
                   </button>
                   <button
                     type="button"
@@ -705,6 +811,10 @@ export default function UniversityChoicesSection({
                       ...prev,
                       universityId: u.id,
                       universityName: u.name,
+                      program:
+                        prev.universityId && prev.universityId !== u.id
+                          ? ""
+                          : prev.program,
                     }));
                     setSaveError(null);
                   }}
@@ -732,6 +842,32 @@ export default function UniversityChoicesSection({
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               )}
+            </div>
+
+            {/* 2. Program Studi / Jurusan — Dipilih KEDUA setelah PTN */}
+            <div>
+              <label className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800">
+                <span>2. Program Studi / Jurusan Tujuan</span>
+                {suggestions.length > 0 && (
+                  <span className="text-[10px] font-semibold text-emerald-600">
+                    {suggestions.length} prodi resmi 2026
+                  </span>
+                )}
+              </label>
+
+              <SearchableProdiPicker
+                programs={suggestions}
+                selectedProgram={draft.program}
+                disabled={!draft.universityName.trim()}
+                onSelect={(progName) => {
+                  setDraft((prev) => ({ ...prev, program: progName }));
+                  setSaveError(null);
+                }}
+                onChangeManual={(progName) => {
+                  setDraft((prev) => ({ ...prev, program: progName }));
+                  setSaveError(null);
+                }}
+              />
             </div>
           </div>
         </div>

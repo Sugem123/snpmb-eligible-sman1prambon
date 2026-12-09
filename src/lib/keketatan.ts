@@ -189,7 +189,7 @@ export function searchKeketatanPrograms(
   const wilayah = params.wilayah?.trim().toLowerCase() ?? "";
   const tier = params.tier?.trim().toUpperCase() ?? "";
   const sortBy: KeketatanSortBy = params.sortBy ?? "keketatan_asc";
-  const limit = Math.min(100, Math.max(1, params.limit ?? 24));
+  const limit = Math.min(250, Math.max(1, params.limit ?? 24));
   const offset = Math.max(0, params.offset ?? 0);
 
   let filtered = sourcePrograms.filter((item) => {

@@ -34,7 +34,7 @@ export async function GET(req: Request) {
 
     const rawLimit = Number(searchParams.get("limit") ?? "24");
     const limit = Number.isFinite(rawLimit)
-      ? Math.min(100, Math.max(1, Math.floor(rawLimit)))
+      ? Math.min(250, Math.max(1, Math.floor(rawLimit)))
       : 24;
 
     const rawOffset = Number(searchParams.get("offset") ?? "0");
