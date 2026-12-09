@@ -491,6 +491,7 @@ export default function UniversityChoicesSection({
   const [kLoadingMore, setKLoadingMore] = useState(false);
 
   // Filters
+  const [showDataGuide, setShowDataGuide] = useState(true);
   const [kJalur, setKJalur] = useState<KeketatanJalur>("snbp");
   const [kQuery, setKQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -981,39 +982,112 @@ export default function UniversityChoicesSection({
               </div>
             </div>
 
-            {/* Jalur Switcher: SNBP vs SNBT 2026 */}
-            <div className="inline-flex shrink-0 rounded-xl border border-white/15 bg-white/10 p-1 backdrop-blur-sm">
+            {/* Controls: Guide Toggle + Jalur Switcher */}
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  setKJalur("snbp");
-                  setKUniFilter("all");
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  kJalur === "snbp"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-200 hover:text-white"
-                }`}
+                onClick={() => setShowDataGuide((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-xs font-bold text-slate-100 backdrop-blur-sm transition hover:bg-white/20"
               >
-                SNBP (Rapor)
+                <Info className="h-3.5 w-3.5 text-emerald-300" />
+                {showDataGuide ? "Sembunyikan Panduan" : "Panduan Baca Data"}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setKJalur("snbt");
-                  setKUniFilter("all");
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  kJalur === "snbt"
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-200 hover:text-white"
-                }`}
-              >
-                SNBT 2026 (UTBK)
-              </button>
+
+              {/* Jalur Switcher: SNBP vs SNBT 2026 */}
+              <div className="inline-flex shrink-0 rounded-xl border border-white/15 bg-white/10 p-1 backdrop-blur-sm">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKJalur("snbp");
+                    setKUniFilter("all");
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    kJalur === "snbp"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-200 hover:text-white"
+                  }`}
+                >
+                  SNBP (Rapor)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKJalur("snbt");
+                    setKUniFilter("all");
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    kJalur === "snbt"
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-200 hover:text-white"
+                  }`}
+                >
+                  SNBT 2026 (UTBK)
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        {/* Panduan Membaca Data Keketatan & Peluang */}
+        {showDataGuide && (
+          <div className="border-b border-indigo-100 bg-indigo-50/50 px-5 py-4 sm:px-6">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-950">
+              <Info className="h-4 w-4 text-indigo-600" />
+              Panduan Membaca Persentase Data Keketatan &amp; Estimasi Peluang
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 text-xs text-slate-600 shadow-sm">
+                <p className="font-bold text-slate-900">
+                  1. Persentase Keketatan &amp; Histori (2023–2026)
+                </p>
+                <p className="mt-1 leading-relaxed">
+                  Dihitung dari{" "}
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-800">
+                    (Daya Tampung ÷ Peminat) × 100%
+                  </span>
+                  . <strong>Semakin kecil angkanya, semakin ketat persaingannya</strong>{" "}
+                  (contoh: <strong>4,2%</strong> berarti dari 100 pendaftar,
+                  rata-rata hanya ~4 orang yang diterima).
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                  <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-rose-700">
+                    &lt; 5% Sangat Ketat
+                  </span>
+                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-700">
+                    5–15% Ketat
+                  </span>
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-indigo-700">
+                    15–30% Sedang
+                  </span>
+                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                    &gt; 30% Longgar
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200/80 bg-white p-3.5 text-xs text-slate-600 shadow-sm">
+                <p className="font-bold text-slate-900">
+                  2. Persentase Estimasi Peluang (Indeks Kecocokan Profil)
+                </p>
+                <p className="mt-1 leading-relaxed">
+                  Membandingkan{" "}
+                  <strong>
+                    Rata-rata Rapor S1–S5 + Akreditasi Sekolah (A:+4, B:+2, C:0)
+                    + Bonus Prestasi (maks +5)
+                  </strong>{" "}
+                  terhadap ambang persaingan prodi tujuan.
+                </p>
+                <p className="mt-2 rounded-lg border border-amber-200/70 bg-amber-50/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-900">
+                  <strong>Catatan Rasionalisasi:</strong> Angka ini bersifat{" "}
+                  <strong>indikatif</strong> sebagai acuan pemilihan jurusan,
+                  bukan jaminan mutlak kelulusan—karena seleksi SNBP resmi juga
+                  mempertimbangkan indeks sekolah, rekam jejak alumni, dan nilai
+                  mapel pendukung.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Filter Bar */}
         <div className="space-y-3 border-b border-slate-100 bg-slate-50/70 p-5 sm:px-6">
