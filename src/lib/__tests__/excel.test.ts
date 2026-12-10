@@ -74,6 +74,48 @@ describe("parseStudentsExcel & generateStudentsTemplateXlsx", () => {
     expect(result.students[2].major).toBe("Peminatan 3");
     expect(result.students[3].major).toBe("Peminatan 4");
   });
+
+  it("parses multi-sheet school Data Siswa workbook (Petunjuk + Data Siswa), filters mixed X/XI/XII to Kelas XII only, and resolves parentName from Ayah/Ibu/Wali", () => {
+    const wb = XLSX.utils.book_new();
+    const wsPetunjuk = XLSX.utils.aoa_to_sheet([
+      ["PETUNJUK PENGISIAN"],
+      ["Isi data pada sheet Data Siswa"],
+    ]);
+    const wsData = XLSX.utils.aoa_to_sheet([
+      ["Nama Lengkap", "Nomor Induk", "NISN", "Nama Ayah", "Nama Ibu", "Alamat Orang Tua", "Kelas"],
+      ["Siswa Kelas X", "7001", "0101234567", "Ayah X", "Ibu X", "Jl X", "X-1"],
+      ["Siswa Kelas XI", "6801", "0091234567", "Ayah XI", "Ibu XI", "Jl XI", "XI-2"],
+      ["Siswa XII Satu", "6501", "0081234561", "Budi Ayah", "Siti Ibu", "Jl XII", "XII-1"],
+      ["Siswa XII Empat", "6502", "0081234562", "", "Dewi Ibu", "Jl XII", "XII-4"],
+    ]);
+    XLSX.utils.book_append_sheet(wb, wsPetunjuk, "Petunjuk");
+    XLSX.utils.book_append_sheet(wb, wsData, "Data Siswa");
+    const buf = new Uint8Array(
+      XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer
+    );
+
+    const parsed = parseStudentsExcel(buf);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.students).toHaveLength(2);
+    expect(parsed.students[0]).toEqual({
+      nisn: "0081234561",
+      nis: "6501",
+      name: "Siswa XII Satu",
+      parentName: "Budi Ayah",
+      className: "XII 1",
+      major: "Peminatan 1",
+      hasValidNisn: true,
+    });
+    expect(parsed.students[1]).toEqual({
+      nisn: "0081234562",
+      nis: "6502",
+      name: "Siswa XII Empat",
+      parentName: "Dewi Ibu",
+      className: "XII 4",
+      major: "Peminatan 2",
+      hasValidNisn: true,
+    });
+  });
 });
 
 describe("parseERaporLedgerExcel & generateERaporLedgerTemplateXlsx", () => {
@@ -187,5 +229,47 @@ describe("parseERaporLedgerExcel & generateERaporLedgerTemplateXlsx", () => {
 
     expect(alya?.major).toBe("Peminatan Sains Lanjut");
     expect(bagas?.major).toBe("Peminatan Sosial Ekonomi");
+  });
+
+  it("auto-detects Peminatan groups by matching SEM 3-5 subject patterns across classes", () => {
+    const wb = XLSX.utils.book_new();
+    const rows: (string | number)[][] = [
+      ["LEGER NILAI SEMESTER 3"],
+      [],
+      [],
+      ["KELAS", "NO", "NAMA SISWA", "NISN", "NIS", "MATA PELAJARAN", "", "", "", "", ""],
+      ["", "", "", "", "", "BIN", "BIO", "KIM", "FIS", "GEO", "EKO"],
+      ["XII 1", 1, "Siswa A", "0081000001", "101", 90, 91, 92, "", "", ""],
+      ["XII 2", 2, "Siswa B", "0081000002", "102", 89, 90, 91, "", "", ""],
+      ["XII 4", 3, "Siswa C", "0081000003", "103", 88, "", 90, 93, "", ""],
+      ["XII 7", 4, "Siswa D", "0081000004", "104", 87, "", "", "", 91, 92],
+      ["XII 9", 5, "Siswa E", "0081000005", "105", 86, "", "", "", 89, 90],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, "SEM 3");
+    const buf = new Uint8Array(
+      XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer
+    );
+
+    const parsed = parseERaporLedgerExcel(buf);
+    expect(parsed.detectedPeminatanGroups).toHaveLength(3);
+    expect(parsed.detectedPeminatanGroups[0].classes).toEqual(["XII 1", "XII 2"]);
+    expect(parsed.detectedPeminatanGroups[0].distinctiveSubjects).toEqual([
+      "Biologi",
+      "Kimia",
+    ]);
+    expect(parsed.detectedPeminatanGroups[1].classes).toEqual(["XII 4"]);
+    expect(parsed.detectedPeminatanGroups[1].distinctiveSubjects).toEqual([
+      "Fisika",
+      "Kimia",
+    ]);
+    expect(parsed.detectedPeminatanGroups[2].classes).toEqual(["XII 7", "XII 9"]);
+    expect(parsed.detectedPeminatanGroups[2].distinctiveSubjects).toEqual([
+      "Ekonomi",
+      "Geografi",
+    ]);
+    expect(parsed.students.find((s) => s.nisn === "0081000005")?.major).toBe(
+      "Peminatan 3"
+    );
   });
 });

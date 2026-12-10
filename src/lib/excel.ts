@@ -185,74 +185,102 @@ export function parseStudentsExcel(
   const wb = XLSX.read(buffer, { type: "array", raw: true });
   const errors: string[] = [];
 
-  const targetSheetName = wb.SheetNames.find((name) => {
-    const ws = wb.Sheets[name];
-    return ws && ws["!ref"];
-  });
-
-  if (!targetSheetName) {
-    return {
-      students: [],
-      errors: ["File Excel tidak memiliki sheet yang berisi data."],
-      rowCount: 0,
-    };
-  }
-
-  const ws = wb.Sheets[targetSheetName];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-    header: 1,
-    defval: "",
-    raw: true,
-  });
-
-  // Dynamically locate header row containing NISN & NAMA
+  // Scan all non-empty sheets to find the one containing a valid NISN + NAMA header
+  let rows: unknown[][] = [];
   let headerRowIdx = -1;
   let colName = -1;
   let colNisn = -1;
   let colNis = -1;
   let colParent = -1;
+  let colFather = -1;
+  let colMother = -1;
+  let colGuardian = -1;
   let colClass = -1;
   let colMajor = -1;
 
-  const scanLimit = Math.min(rows.length, 15);
-  for (let r = 0; r < scanLimit; r++) {
-    const row = rows[r];
-    if (!Array.isArray(row)) continue;
-    const norm = row.map(normalizeHeaderCell);
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws || !ws["!ref"]) continue;
 
-    const idxNisn = norm.findIndex((h) => h === "NISN" || h.includes("NISN"));
-    const idxName = norm.findIndex(
-      (h) =>
-        h === "NAMA" ||
-        h === "NAMA SISWA" ||
-        h === "NAMA PESERTA DIDIK" ||
-        h === "NAME"
-    );
+    const sheetRows = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+      header: 1,
+      defval: "",
+      raw: true,
+    });
 
-    if (idxNisn !== -1 && idxName !== -1) {
-      headerRowIdx = r;
-      colNisn = idxNisn;
-      colName = idxName;
-      colNis = norm.findIndex((h) => h === "NIS" || h === "NO INDUK");
-      colParent = norm.findIndex(
+    const scanLimit = Math.min(sheetRows.length, 15);
+    for (let r = 0; r < scanLimit; r++) {
+      const row = sheetRows[r];
+      if (!Array.isArray(row)) continue;
+      const norm = row.map(normalizeHeaderCell);
+
+      const idxNisn = norm.findIndex((h) => h === "NISN" || h.includes("NISN"));
+      const idxName = norm.findIndex(
         (h) =>
-          h.includes("ORANG TUA") ||
-          h.includes("ORTU") ||
-          h.includes("WALI") ||
-          h.includes("AYAH")
+          h === "NAMA" ||
+          h === "NAMA LENGKAP" ||
+          h === "NAMA SISWA" ||
+          h === "NAMA PESERTA DIDIK" ||
+          h === "NAME"
       );
-      colClass = norm.findIndex(
-        (h) => h === "KELAS" || h === "ROMBEL" || h === "CLASS"
-      );
-      colMajor = norm.findIndex(
-        (h) =>
-          h === "PEMINATAN" ||
-          h === "JURUSAN" ||
-          h === "MAJOR" ||
-          h === "KELOMPOK"
-      );
-      break;
+
+      if (idxNisn !== -1 && idxName !== -1) {
+        rows = sheetRows;
+        headerRowIdx = r;
+        colNisn = idxNisn;
+        colName = idxName;
+        colNis = norm.findIndex(
+          (h) =>
+            h === "NIS" ||
+            h === "NO INDUK" ||
+            h === "NO. INDUK" ||
+            h === "NOMOR INDUK"
+        );
+        colParent = norm.findIndex(
+          (h) =>
+            (h.includes("ORANG TUA") || h.includes("ORTU")) &&
+            !h.includes("ALAMAT") &&
+            !h.includes("TELEPON") &&
+            !h.includes("TELP") &&
+            !h.includes("HP") &&
+            !h.includes("PEKERJAAN")
+        );
+        colFather = norm.findIndex(
+          (h) =>
+            h.includes("AYAH") &&
+            !h.includes("PEKERJAAN") &&
+            !h.includes("ALAMAT") &&
+            !h.includes("TELEPON")
+        );
+        colMother = norm.findIndex(
+          (h) =>
+            h.includes("IBU") &&
+            !h.includes("PEKERJAAN") &&
+            !h.includes("ALAMAT") &&
+            !h.includes("TELEPON")
+        );
+        colGuardian = norm.findIndex(
+          (h) =>
+            h.includes("WALI") &&
+            !h.includes("PEKERJAAN") &&
+            !h.includes("ALAMAT") &&
+            !h.includes("TELEPON")
+        );
+        colClass = norm.findIndex(
+          (h) => h === "KELAS" || h === "ROMBEL" || h === "CLASS"
+        );
+        colMajor = norm.findIndex(
+          (h) =>
+            h === "PEMINATAN" ||
+            h === "JURUSAN" ||
+            h === "MAJOR" ||
+            h === "KELOMPOK"
+        );
+        break;
+      }
     }
+
+    if (headerRowIdx !== -1) break;
   }
 
   if (headerRowIdx === -1) {
@@ -264,6 +292,24 @@ export function parseStudentsExcel(
       rowCount: 0,
     };
   }
+
+  // Detect if workbook contains mixed grades (X, XI, XII); if so, auto-filter to Kelas XII only
+  let hasGrade12 = false;
+  let hasLowerGrade = false;
+  if (colClass !== -1) {
+    for (let r = headerRowIdx + 1; r < rows.length; r++) {
+      const row = rows[r];
+      if (!Array.isArray(row)) continue;
+      const cls = normalizeClassName(cleanTextCell(row[colClass]));
+      if (!cls) continue;
+      if (/^(XII|12)\b/.test(cls)) {
+        hasGrade12 = true;
+      } else if (/^(X|XI|10|11)\b/.test(cls)) {
+        hasLowerGrade = true;
+      }
+    }
+  }
+  const filterToGrade12 = hasGrade12 && hasLowerGrade;
 
   const studentMap = new Map<string, ParsedStudentExcelRow>();
   let processedRows = 0;
@@ -278,6 +324,14 @@ export function parseStudentsExcel(
     if (!name && !nisn) continue;
     if (name.toUpperCase().startsWith("KETERANGAN")) break;
 
+    const rawClassName =
+      colClass !== -1 ? cleanTextCell(row[colClass]) || null : null;
+    const normalizedClass = rawClassName ? normalizeClassName(rawClassName) : null;
+
+    if (filterToGrade12 && normalizedClass && !/^(XII|12)\b/.test(normalizedClass)) {
+      continue;
+    }
+
     processedRows += 1;
 
     if (!nisn || !name) {
@@ -286,10 +340,18 @@ export function parseStudentsExcel(
     }
 
     const nis = colNis !== -1 ? cleanIdCell(row[colNis], false) || null : null;
+    const directParent =
+      colParent !== -1 ? cleanTextCell(row[colParent]) : "";
+    const fatherName =
+      colFather !== -1 ? cleanTextCell(row[colFather]) : "";
+    const motherName =
+      colMother !== -1 ? cleanTextCell(row[colMother]) : "";
+    const guardianName =
+      colGuardian !== -1 ? cleanTextCell(row[colGuardian]) : "";
     const parentName =
-      colParent !== -1 ? cleanTextCell(row[colParent]) || null : null;
-    const className =
-      colClass !== -1 ? cleanTextCell(row[colClass]) || null : null;
+      directParent || fatherName || motherName || guardianName || null;
+
+    const className = normalizedClass;
     const explicitMajor =
       colMajor !== -1 ? cleanTextCell(row[colMajor]) : "";
 
@@ -334,8 +396,17 @@ export interface DetectedLedgerSheet {
   subjectCount: number;
 }
 
+export interface DetectedPeminatanGroup {
+  peminatan: string;
+  classes: string[];
+  distinctiveSubjects: string[];
+  studentCount: number;
+}
+
 export interface ParseLedgerExcelResult {
   detectedSheets: DetectedLedgerSheet[];
+  detectedPeminatanGroups: DetectedPeminatanGroup[];
+  detectedClassMapping: Record<string, string>;
   students: ParsedLedgerStudent[];
   errors: string[];
   totalGrades: number;
@@ -345,6 +416,7 @@ export interface ParseLedgerOptions {
   classMapping?: Record<string, string>;
   subjectMapping?: Record<string, string>;
   semesterOverride?: number;
+  autoDetectPeminatan?: boolean;
 }
 
 function detectSemesterFromSheetName(sheetName: string): number | null {
@@ -409,6 +481,143 @@ export function mapSubjectCode(
   return rawCode.trim();
 }
 
+function extractClassSortOrder(className: string): number {
+  const match = className.match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 9999;
+}
+
+export function detectClassPeminatanBySubjectPattern(
+  students: ParsedLedgerStudent[]
+): {
+  groups: DetectedPeminatanGroup[];
+  classMapping: Record<string, string>;
+} {
+  // Gather per-class SEM 3-5 subject counts
+  const byClass = new Map<
+    string,
+    { studentCount: number; sem35StudentCount: number; subjectCounts: Map<string, number> }
+  >();
+
+  for (const s of students) {
+    if (!s.className) continue;
+    const cls = normalizeClassName(s.className);
+    if (!cls) continue;
+
+    let entry = byClass.get(cls);
+    if (!entry) {
+      entry = { studentCount: 0, sem35StudentCount: 0, subjectCounts: new Map() };
+      byClass.set(cls, entry);
+    }
+    entry.studentCount += 1;
+
+    const sem35Subjects = new Set<string>();
+    for (const g of s.subjectGrades) {
+      if (g.semester >= 3) {
+        sem35Subjects.add(g.subjectName);
+      }
+    }
+    if (sem35Subjects.size > 0) {
+      entry.sem35StudentCount += 1;
+      for (const subj of sem35Subjects) {
+        entry.subjectCounts.set(subj, (entry.subjectCounts.get(subj) ?? 0) + 1);
+      }
+    }
+  }
+
+  // Filter classes that actually have SEM 3-5 grades
+  const classActiveSubjects = new Map<string, Set<string>>();
+  for (const [cls, info] of byClass.entries()) {
+    if (info.sem35StudentCount === 0) continue;
+    const threshold = info.sem35StudentCount * 0.5;
+    const active = new Set<string>();
+    for (const [subj, cnt] of info.subjectCounts.entries()) {
+      if (cnt > threshold) {
+        active.add(subj);
+      }
+    }
+    if (active.size > 0) {
+      classActiveSubjects.set(cls, active);
+    }
+  }
+
+  if (classActiveSubjects.size === 0) {
+    return { groups: [], classMapping: {} };
+  }
+
+  // Find subjects common to ALL classes (wajib/umum) so distinctiveSubjects highlights peminatan subjects
+  const allClassSets = Array.from(classActiveSubjects.values());
+  const commonSubjects = new Set<string>();
+  for (const subj of allClassSets[0]) {
+    if (allClassSets.every((set) => set.has(subj))) {
+      commonSubjects.add(subj);
+    }
+  }
+
+  // Group classes sharing the exact same subject signature
+  const signatureBuckets = new Map<
+    string,
+    { classes: string[]; distinctiveSubjects: string[]; studentCount: number }
+  >();
+
+  for (const [cls, active] of classActiveSubjects.entries()) {
+    const distinctive = Array.from(active)
+      .filter((s) => !commonSubjects.has(s))
+      .sort((a, b) => a.localeCompare(b));
+    const signatureKey =
+      distinctive.length > 0
+        ? distinctive.join(" | ")
+        : Array.from(active)
+            .sort((a, b) => a.localeCompare(b))
+            .join(" | ");
+
+    let bucket = signatureBuckets.get(signatureKey);
+    if (!bucket) {
+      bucket = {
+        classes: [],
+        distinctiveSubjects: distinctive,
+        studentCount: 0,
+      };
+      signatureBuckets.set(signatureKey, bucket);
+    }
+    bucket.classes.push(cls);
+    bucket.studentCount += byClass.get(cls)?.studentCount ?? 0;
+  }
+
+  // Sort classes within each bucket numerically, and sort buckets by lowest class number
+  const sortedBuckets = Array.from(signatureBuckets.values())
+    .map((b) => ({
+      ...b,
+      classes: [...b.classes].sort(
+        (a, bName) =>
+          extractClassSortOrder(a) - extractClassSortOrder(bName) ||
+          a.localeCompare(bName)
+      ),
+    }))
+    .sort((a, b) => {
+      const aMin = extractClassSortOrder(a.classes[0] ?? "");
+      const bMin = extractClassSortOrder(b.classes[0] ?? "");
+      return aMin - bMin || (a.classes[0] ?? "").localeCompare(b.classes[0] ?? "");
+    });
+
+  const groups: DetectedPeminatanGroup[] = [];
+  const classMapping: Record<string, string> = {};
+
+  sortedBuckets.forEach((bucket, idx) => {
+    const peminatan = `Peminatan ${idx + 1}`;
+    groups.push({
+      peminatan,
+      classes: bucket.classes,
+      distinctiveSubjects: bucket.distinctiveSubjects,
+      studentCount: bucket.studentCount,
+    });
+    for (const cls of bucket.classes) {
+      classMapping[cls] = peminatan;
+    }
+  });
+
+  return { groups, classMapping };
+}
+
 export function parseERaporLedgerExcel(
   buffer: ArrayBuffer | Uint8Array,
   options?: ParseLedgerOptions
@@ -445,6 +654,8 @@ export function parseERaporLedgerExcel(
   if (candidateSheets.length === 0) {
     return {
       detectedSheets: [],
+      detectedPeminatanGroups: [],
+      detectedClassMapping: {},
       students: [],
       errors: [
         "Tidak ditemukan sheet semester (SEM 1 s.d. SEM 5) pada file Excel. Pastikan nama sheet menggunakan format SEM 1, SEM 2, SEM 3, SEM 4, atau SEM 5.",
@@ -654,9 +865,34 @@ export function parseERaporLedgerExcel(
     });
   }
 
+  const students = Array.from(studentMap.values());
+  const shouldAutoDetect = options?.autoDetectPeminatan !== false;
+  const { groups: detectedPeminatanGroups, classMapping: detectedClassMapping } =
+    shouldAutoDetect
+      ? detectClassPeminatanBySubjectPattern(students)
+      : { groups: [], classMapping: {} };
+
+  if (shouldAutoDetect && Object.keys(detectedClassMapping).length > 0) {
+    // Explicit custom classMapping (if provided) takes precedence over auto-detected mapping
+    const combinedMapping: Record<string, string> = {
+      ...detectedClassMapping,
+      ...(options?.classMapping ?? {}),
+    };
+    for (const student of students) {
+      if (student.className) {
+        student.major = resolvePeminatanFromClass(
+          student.className,
+          combinedMapping
+        );
+      }
+    }
+  }
+
   return {
     detectedSheets,
-    students: Array.from(studentMap.values()),
+    detectedPeminatanGroups,
+    detectedClassMapping,
+    students,
     errors,
     totalGrades,
   };

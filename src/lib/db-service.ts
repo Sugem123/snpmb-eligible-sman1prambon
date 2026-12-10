@@ -2669,7 +2669,11 @@ export async function importStudentsFromExcel(
 
 export async function importLedgerFromExcel(
   parsedStudents: ParsedLedgerStudent[],
-  options?: { replaceExisting?: boolean; activeSemesters?: 4 | 5 }
+  options?: {
+    replaceExisting?: boolean;
+    activeSemesters?: 4 | 5;
+    detectedClassMapping?: Record<string, string>;
+  }
 ): Promise<{
   importedCount: number;
   updatedCount: number;
@@ -2822,17 +2826,26 @@ export async function importLedgerFromExcel(
       });
     }
 
-    // 6. Update school totalGrade12 and optional activeSemesters
+    // 6. Update school totalGrade12, optional activeSemesters, and detected classPeminatanMapping
     const totalCount = await prisma.student.count({
       where: { schoolId: school.id },
     });
-    const schoolUpdateData: { totalGrade12?: number; activeSemesters?: number } =
-      {};
+    const schoolUpdateData: {
+      totalGrade12?: number;
+      activeSemesters?: number;
+      classPeminatanMapping?: Record<string, string>;
+    } = {};
     if (replaceExisting || totalCount > school.totalGrade12) {
       schoolUpdateData.totalGrade12 = totalCount;
     }
     if (options?.activeSemesters === 4 || options?.activeSemesters === 5) {
       schoolUpdateData.activeSemesters = options.activeSemesters;
+    }
+    if (
+      options?.detectedClassMapping &&
+      Object.keys(options.detectedClassMapping).length > 0
+    ) {
+      schoolUpdateData.classPeminatanMapping = options.detectedClassMapping;
     }
     if (Object.keys(schoolUpdateData).length > 0) {
       await prisma.schoolConfig.update({

@@ -67,16 +67,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const { subjectMapping, classPeminatanMapping } = await getSchoolMappings();
-    const effectiveClassMapping = classMapping
-      ? { ...classPeminatanMapping, ...classMapping }
-      : classPeminatanMapping;
+    const { subjectMapping } = await getSchoolMappings();
 
     const buffer = await file.arrayBuffer();
     const parsed = parseERaporLedgerExcel(buffer, {
-      classMapping: effectiveClassMapping,
+      classMapping,
       subjectMapping,
       semesterOverride,
+      autoDetectPeminatan: true,
     });
 
     if (parsed.students.length === 0) {
@@ -92,15 +90,22 @@ export async function POST(req: Request) {
       );
     }
 
+    const effectiveDetectedMapping =
+      Object.keys(parsed.detectedClassMapping).length > 0
+        ? { ...parsed.detectedClassMapping, ...(classMapping ?? {}) }
+        : classMapping;
+
     const { importedCount, updatedCount, gradesImportedCount, dashboard } =
       await importLedgerFromExcel(parsed.students, {
         replaceExisting,
         activeSemesters,
+        detectedClassMapping: effectiveDetectedMapping,
       });
 
     return NextResponse.json(
       {
         detectedSheets: parsed.detectedSheets,
+        detectedPeminatanGroups: parsed.detectedPeminatanGroups,
         importedCount,
         updatedCount,
         gradesImportedCount,
