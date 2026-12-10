@@ -24,13 +24,16 @@ import {
 } from "@/lib/eligibility";
 import { DEFAULT_CLASS_TO_PEMINATAN, MAPEL_CODE_MAP } from "@/lib/excel";
 
+export type ConfigTab = "school" | "mapel" | "peminatan";
+
 interface SchoolConfigPanelProps {
   school: SchoolConfigDto;
   isSaving: boolean;
   onSave: (input: UpdateSchoolInput) => Promise<void>;
+  activeSection?: ConfigTab;
+  onSectionChange?: (tab: ConfigTab) => void;
+  standalone?: boolean;
 }
-
-type ConfigTab = "school" | "mapel" | "peminatan";
 
 function stableStringifyMap(map: Record<string, string>): string {
   const sortedKeys = Object.keys(map).sort((a, b) => a.localeCompare(b));
@@ -43,9 +46,19 @@ export default function SchoolConfigPanel({
   school,
   isSaving,
   onSave,
+  activeSection,
+  onSectionChange,
+  standalone = false,
 }: SchoolConfigPanelProps) {
   const [expanded, setExpanded] = useState(true);
-  const [activeTab, setActiveTab] = useState<ConfigTab>("school");
+  const [internalTab, setInternalTab] = useState<ConfigTab>(
+    activeSection ?? "school"
+  );
+  const activeTab: ConfigTab = activeSection ?? internalTab;
+  const setActiveTab = (tab: ConfigTab) => {
+    setInternalTab(tab);
+    onSectionChange?.(tab);
+  };
 
   // Tab 1: School & Quota
   const [name, setName] = useState(school.name);
@@ -274,39 +287,41 @@ export default function SchoolConfigPanel({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {!expanded && (
-            <div className="hidden items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600 ring-1 ring-slate-200/70 md:flex">
-              <span className="font-semibold text-slate-800">
-                Akreditasi {accreditation}
-              </span>
-              <span className="text-slate-300">•</span>
-              <span className="font-mono tabular-nums font-semibold text-indigo-600">
-                {previewQuota.totalPercent}% ({previewQuota.quotaSeats} kursi)
-              </span>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-          >
-            {expanded ? (
-              <>
-                Sembunyikan
-                <ChevronUp className="h-3.5 w-3.5" />
-              </>
-            ) : (
-              <>
-                Ubah Pengaturan
-                <ChevronDown className="h-3.5 w-3.5" />
-              </>
+        {!standalone && (
+          <div className="flex items-center gap-2.5">
+            {!expanded && (
+              <div className="hidden items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-600 ring-1 ring-slate-200/70 md:flex">
+                <span className="font-semibold text-slate-800">
+                  Akreditasi {accreditation}
+                </span>
+                <span className="text-slate-300">•</span>
+                <span className="font-mono tabular-nums font-semibold text-indigo-600">
+                  {previewQuota.totalPercent}% ({previewQuota.quotaSeats} kursi)
+                </span>
+              </div>
             )}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+            >
+              {expanded ? (
+                <>
+                  Sembunyikan
+                  <ChevronUp className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  Ubah Pengaturan
+                  <ChevronDown className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
-      {expanded && (
+      {(standalone || expanded) && (
         <div>
           {/* Sub-navigation Tabs */}
           <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 sm:px-6">

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Award,
+  BookOpen,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Database,
@@ -12,8 +14,10 @@ import {
   FileEdit,
   FileSpreadsheet,
   GraduationCap,
+  Layers,
   Loader2,
   LogOut,
+  Menu,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -38,11 +42,47 @@ import ExcelImportModal from "./ExcelImportModal";
 import GradeEditorModal from "./GradeEditorModal";
 import KpiAndChartSection from "./KpiAndChartSection";
 import RankingTable from "./RankingTable";
-import SchoolConfigPanel from "./SchoolConfigPanel";
+import SchoolConfigPanel, { type ConfigTab } from "./SchoolConfigPanel";
 import TrendDetailModal from "./TrendDetailModal";
 import UserManagementPanel from "./UserManagementPanel";
 
-type DashboardTab = "ranking" | "corrections" | "users";
+type DashboardTab =
+  | "ranking"
+  | "corrections"
+  | "users"
+  | "settings-school"
+  | "settings-mapel"
+  | "settings-peminatan";
+
+const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
+  ranking: {
+    title: "Pemeringkatan & Kuota SNBP",
+    subtitle:
+      "Ringkasan KPI, distribusi nilai, dan pemeringkatan siswa eligible",
+  },
+  corrections: {
+    title: "Pembetulan Nilai Rapor",
+    subtitle: "Verifikasi pengajuan perbaikan nilai rapor dari siswa",
+  },
+  users: {
+    title: "Manajemen Akun",
+    subtitle: "Kelola akun Administrator, Panitia, dan Portal Siswa",
+  },
+  "settings-school": {
+    title: "Pengaturan Sekolah & Kuota",
+    subtitle: "Identitas sekolah, akreditasi, mode kuota, dan semester aktif",
+  },
+  "settings-mapel": {
+    title: "Pengaturan Pemetaan Mapel",
+    subtitle:
+      "Konversi kode singkatan mapel Excel (misal BIN = Bahasa Indonesia)",
+  },
+  "settings-peminatan": {
+    title: "Pengaturan Kelas Peminatan",
+    subtitle:
+      "Pemetaan rombel/kelas ke kelompok peminatan untuk kuota SNBP",
+  },
+};
 
 interface SnpmbDashboardProps {
   user: SessionUser;
@@ -99,6 +139,7 @@ export default function SnpmbDashboard({
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -391,8 +432,46 @@ export default function SnpmbDashboard({
     );
   };
 
+  const selectTab = (tab: DashboardTab) => {
+    setActiveTab(tab);
+    setMobileSidebarOpen(false);
+  };
+
+  const isSettingsTab =
+    activeTab === "settings-school" ||
+    activeTab === "settings-mapel" ||
+    activeTab === "settings-peminatan";
+
+  const currentSettingsSection: ConfigTab =
+    activeTab === "settings-mapel"
+      ? "mapel"
+      : activeTab === "settings-peminatan"
+        ? "peminatan"
+        : "school";
+
+  const handleSettingsSectionChange = (section: ConfigTab) => {
+    if (section === "mapel") setActiveTab("settings-mapel");
+    else if (section === "peminatan") setActiveTab("settings-peminatan");
+    else setActiveTab("settings-school");
+  };
+
+  const userInitials =
+    user.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "AD";
+
+  const mapelCount = dashboard
+    ? Object.keys(dashboard.school.subjectMapping ?? {}).length
+    : 0;
+  const classMappingCount = dashboard
+    ? Object.keys(dashboard.school.classPeminatanMapping ?? {}).length
+    : 0;
+
   return (
-    <div className="min-h-screen bg-[#f8fafc] pb-14">
+    <div className="min-h-screen bg-[#f8fafc]">
       {/* Floating Toast Container */}
       <div className="pointer-events-none fixed right-4 top-4 z-[60] flex w-full max-w-sm flex-col gap-2.5 sm:right-6 sm:top-6">
         {toasts.map((toast) => (
@@ -442,80 +521,270 @@ export default function SnpmbDashboard({
         ))}
       </div>
 
-      {/* Executive Dark-Navy Header Banner */}
-      <header className="relative overflow-hidden bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white">
-        {/* Subtle decorative glow */}
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
+      {/* Mobile Sidebar Backdrop */}
+      {mobileSidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
 
-        <div className="relative mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
-            {/* Brand & Identity */}
-            <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-indigo-200 ring-1 ring-white/20 backdrop-blur-sm">
-                <GraduationCap className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-indigo-200">
-                    PDSS • SNBP{" "}
-                    {dashboard?.school.academicYear ?? "2025/2026"}
+      {/* Left Sidebar Navigation */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-gradient-to-b from-slate-950 via-slate-900 to-indigo-950 text-white shadow-2xl transition-transform duration-200 ease-out lg:translate-x-0 ${
+          mobileSidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-tight text-white">
+                SNPMB Eligible
+              </p>
+              <p className="truncate text-[11px] font-medium text-indigo-200/80">
+                PDSS • SNBP {dashboard?.school.academicYear ?? "2025/2026"}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(false)}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+            aria-label="Tutup menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* School Badge Card */}
+        <div className="border-b border-white/10 px-4 py-3">
+          <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <p className="truncate text-xs font-bold text-white">
+              {dashboard?.school.name ?? "Memuat sekolah..."}
+            </p>
+            <div className="mt-1 flex items-center justify-between gap-2">
+              <span className="font-mono text-[11px] tabular-nums text-slate-300">
+                NPSN {dashboard?.school.npsn ?? "—"}
+              </span>
+              {dashboard && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    dashboard.storageMode === "postgres"
+                      ? "bg-emerald-500/20 text-emerald-300"
+                      : "bg-amber-500/20 text-amber-300"
+                  }`}
+                >
+                  <Database className="h-2.5 w-2.5" />
+                  {dashboard.storageMode === "postgres" ? "PG" : "Lokal"}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          {/* Group 1: Menu Utama */}
+          <div>
+            <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Menu Utama
+            </p>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => selectTab("ranking")}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "ranking"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Award className="h-4 w-4 shrink-0" />
+                <span className="truncate">Pemeringkatan & Kuota</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab("corrections")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "corrections"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <FileEdit className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Pembetulan Nilai</span>
+                </span>
+                {dashboard && dashboard.pendingCorrectionsCount > 0 && (
+                  <span className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+                    {dashboard.pendingCorrectionsCount}
                   </span>
+                )}
+              </button>
 
-                  {dashboard && (
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-sm ${
-                        dashboard.storageMode === "postgres"
-                          ? "border-emerald-400/30 bg-emerald-500/15 text-emerald-200"
-                          : "border-amber-400/30 bg-amber-500/15 text-amber-200"
-                      }`}
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          dashboard.storageMode === "postgres"
-                            ? "bg-emerald-400"
-                            : "bg-amber-400"
-                        }`}
-                      />
-                      <Database className="h-3 w-3" />
-                      {dashboard.storageMode === "postgres"
-                        ? "PostgreSQL"
-                        : "Mode Simulasi Lokal"}
-                    </span>
-                  )}
-                </div>
+              {user.role === "ADMIN" && (
+                <button
+                  type="button"
+                  onClick={() => selectTab("users")}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                    activeTab === "users"
+                      ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Manajemen Akun</span>
+                </button>
+              )}
+            </div>
+          </div>
 
-                <h1 className="mt-1.5 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-                  Sistem Penentuan Siswa Eligible SNPMB (SNBP)
+          {/* Group 2: Pengaturan */}
+          <div>
+            <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              Pengaturan
+            </p>
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => selectTab("settings-school")}
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "settings-school"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Building2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">Sekolah & Kuota</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab("settings-mapel")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "settings-mapel"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <BookOpen className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Pemetaan Mapel</span>
+                </span>
+                {mapelCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      activeTab === "settings-mapel"
+                        ? "bg-white/20 text-white"
+                        : "bg-white/10 text-slate-300"
+                    }`}
+                  >
+                    {mapelCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab("settings-peminatan")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "settings-peminatan"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Layers className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Kelas Peminatan</span>
+                </span>
+                {classMappingCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                      activeTab === "settings-peminatan"
+                        ? "bg-white/20 text-white"
+                        : "bg-white/10 text-slate-300"
+                    }`}
+                  >
+                    {classMappingCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        </nav>
+
+        {/* Sidebar Footer: User Profile & Logout */}
+        <div className="border-t border-white/10 p-3">
+          <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/30 text-xs font-extrabold text-indigo-200 ring-1 ring-indigo-400/40">
+              {userInitials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-bold leading-tight text-white">
+                {user.name}
+              </p>
+              <span
+                className={`mt-0.5 inline-flex rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider ${
+                  user.role === "ADMIN"
+                    ? "bg-indigo-500/30 text-indigo-200"
+                    : "bg-sky-500/30 text-sky-200"
+                }`}
+              >
+                {user.role}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              title="Keluar dari akun"
+              className="rounded-lg p-2 text-slate-300 transition hover:bg-rose-500/20 hover:text-rose-200"
+              aria-label="Keluar dari akun"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Layout Container (offset by sidebar on lg+) */}
+      <div className="flex min-h-screen flex-col lg:pl-64">
+        {/* Slim Sticky Topbar */}
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 lg:hidden"
+                aria-label="Buka menu navigasi"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-900 sm:text-base">
+                  {PAGE_META[activeTab].title}
                 </h1>
-                <p className="mt-0.5 text-xs text-slate-300 sm:text-sm">
-                  {dashboard ? (
-                    <>
-                      <span className="font-semibold text-white">
-                        {dashboard.school.name}
-                      </span>{" "}
-                      • NPSN{" "}
-                      <span className="font-mono tabular-nums text-indigo-200">
-                        {dashboard.school.npsn}
-                      </span>
-                    </>
-                  ) : (
-                    "Memuat profil sekolah & pemeringkatan kandidat..."
-                  )}
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  {PAGE_META[activeTab].subtitle}
                 </p>
               </div>
             </div>
 
-            {/* Action Toolbar */}
+            {/* Quick Action Toolbar */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowAddModal(true)}
                 disabled={!dashboard}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
               >
-                <UserPlus className="h-4 w-4 text-indigo-300" />
-                Tambah Siswa
+                <UserPlus className="h-4 w-4 text-indigo-600" />
+                <span className="hidden sm:inline">Tambah Siswa</span>
               </button>
 
               {/* Template Excel Dropdown */}
@@ -523,11 +792,11 @@ export default function SnpmbDashboard({
                 <button
                   type="button"
                   onClick={() => setShowTemplateMenu((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900"
                 >
-                  <FileSpreadsheet className="h-4 w-4 text-sky-300" />
-                  Template Excel
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-300" />
+                  <FileSpreadsheet className="h-4 w-4 text-sky-600" />
+                  <span className="hidden sm:inline">Template Excel</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                 </button>
 
                 {showTemplateMenu && (
@@ -569,204 +838,130 @@ export default function SnpmbDashboard({
                 type="button"
                 onClick={() => setShowExcelModal(true)}
                 disabled={!dashboard}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                Import Excel
+                <span>Import Excel</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleExportPdss}
                 disabled={!dashboard}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-400 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
               >
                 <Download className="h-4 w-4" />
-                Export Eligible PDSS
+                <span className="hidden md:inline">Export PDSS</span>
               </button>
+            </div>
+          </div>
+        </header>
 
-              {/* User Profile & Logout */}
-              <div className="ml-1 flex items-center gap-2 border-l border-white/15 pl-3">
-                <div className="hidden text-right sm:block">
-                  <p className="text-xs font-bold leading-tight text-white">
-                    {user.name}
-                  </p>
-                  <span
-                    className={`mt-0.5 inline-flex rounded px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider ${
-                      user.role === "ADMIN"
-                        ? "bg-indigo-500/30 text-indigo-200 ring-1 ring-indigo-400/40"
-                        : "bg-sky-500/30 text-sky-200 ring-1 ring-sky-400/40"
-                    }`}
-                  >
-                    {user.role}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void onLogout()}
-                  title="Keluar dari akun"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 text-xs font-semibold text-white transition hover:border-rose-400/40 hover:bg-rose-500/20"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span className="hidden md:inline">Keluar</span>
-                </button>
+        {/* Main Content */}
+        <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+          {isLoading ? (
+            <div className="space-y-6">
+              <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white p-6" />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div
+                    key={i}
+                    className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
+                  />
+                ))}
               </div>
+              <div className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white" />
             </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Navigation Tabs */}
-      <div className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setActiveTab("ranking")}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              activeTab === "ranking"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <Award className="h-4 w-4" />
-            Pemeringkatan & Kuota
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("corrections")}
-            className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-              activeTab === "corrections"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-            }`}
-          >
-            <FileEdit className="h-4 w-4" />
-            Pembetulan Nilai
-            {dashboard && dashboard.pendingCorrectionsCount > 0 && (
-              <span className="rounded-full bg-amber-500 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
-                {dashboard.pendingCorrectionsCount}
-              </span>
-            )}
-          </button>
-
-          {user.role === "ADMIN" && (
-            <button
-              type="button"
-              onClick={() => setActiveTab("users")}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
-                activeTab === "users"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Manajemen Akun
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl space-y-6 px-4 pt-6 sm:px-6 lg:px-8">
-        {isLoading ? (
-          <div className="space-y-6">
-            <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white p-6" />
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
-                />
-              ))}
+          ) : loadError || !dashboard ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-white px-6 py-16 text-center shadow-soft">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <h2 className="mt-4 text-base font-bold text-slate-900">
+                Gagal Memuat Data Dashboard
+              </h2>
+              <p className="mt-1 max-w-md text-xs text-slate-500">
+                {loadError ?? "Data tidak tersedia saat ini."}
+              </p>
+              <button
+                type="button"
+                onClick={() => void fetchDashboard()}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Muat Ulang
+              </button>
             </div>
-            <div className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-          </div>
-        ) : loadError || !dashboard ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-white px-6 py-16 text-center shadow-soft">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
-              <AlertTriangle className="h-6 w-6" />
-            </div>
-            <h2 className="mt-4 text-base font-bold text-slate-900">
-              Gagal Memuat Data Dashboard
-            </h2>
-            <p className="mt-1 max-w-md text-xs text-slate-500">
-              {loadError ?? "Data tidak tersedia saat ini."}
-            </p>
-            <button
-              type="button"
-              onClick={() => void fetchDashboard()}
-              className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Muat Ulang
-            </button>
-          </div>
-        ) : (
-          <>
-            {activeTab === "ranking" && (
-              <>
-                {/* 1. Panel Konfigurasi Sekolah */}
+          ) : (
+            <>
+              {activeTab === "ranking" && (
+                <>
+                  {/* 1. Dashboard KPI & Grafik Distribusi */}
+                  <KpiAndChartSection
+                    school={dashboard.school}
+                    quota={dashboard.quota}
+                    cutoffScore={dashboard.cutoffScore}
+                    summary={dashboard.summary}
+                    majorBreakdown={dashboard.majorBreakdown}
+                    quotaMode={dashboard.school.quotaMode}
+                    students={dashboard.students}
+                  />
+
+                  {/* 2. Tabel Pemeringkatan Interaktif */}
+                  <RankingTable
+                    students={dashboard.students}
+                    majorBreakdown={dashboard.majorBreakdown}
+                    onEditGrades={(student) => setEditingStudent(student)}
+                    onViewTrend={(student) => setTrendStudent(student)}
+                    onConfirmDecision={(student) => setDecisionStudent(student)}
+                    onRequestDelete={(student) => setDeletingStudent(student)}
+                  />
+                </>
+              )}
+
+              {isSettingsTab && (
                 <SchoolConfigPanel
                   school={dashboard.school}
                   isSaving={isSavingSchool}
                   onSave={handleSaveSchool}
+                  activeSection={currentSettingsSection}
+                  onSectionChange={handleSettingsSectionChange}
+                  standalone
                 />
+              )}
 
-                {/* 2. Dashboard KPI & Grafik Distribusi */}
-                <KpiAndChartSection
-                  school={dashboard.school}
-                  quota={dashboard.quota}
-                  cutoffScore={dashboard.cutoffScore}
-                  summary={dashboard.summary}
-                  majorBreakdown={dashboard.majorBreakdown}
-                  quotaMode={dashboard.school.quotaMode}
+              {activeTab === "corrections" && (
+                <CorrectionRequestsPanel
+                  onDashboardUpdated={(updated) => setDashboard(updated)}
+                  onNotify={pushToast}
+                />
+              )}
+
+              {activeTab === "users" && user.role === "ADMIN" && (
+                <UserManagementPanel
+                  currentUserId={user.id}
                   students={dashboard.students}
+                  onNotify={pushToast}
                 />
+              )}
 
-                {/* 3. Tabel Pemeringkatan Interaktif */}
-                <RankingTable
-                  students={dashboard.students}
-                  majorBreakdown={dashboard.majorBreakdown}
-                  onEditGrades={(student) => setEditingStudent(student)}
-                  onViewTrend={(student) => setTrendStudent(student)}
-                  onConfirmDecision={(student) => setDecisionStudent(student)}
-                  onRequestDelete={(student) => setDeletingStudent(student)}
-                />
-              </>
-            )}
-
-            {activeTab === "corrections" && (
-              <CorrectionRequestsPanel
-                onDashboardUpdated={(updated) => setDashboard(updated)}
-                onNotify={pushToast}
-              />
-            )}
-
-            {activeTab === "users" && user.role === "ADMIN" && (
-              <UserManagementPanel
-                currentUserId={user.id}
-                students={dashboard.students}
-                onNotify={pushToast}
-              />
-            )}
-
-            {/* Footer Note */}
-            <footer className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/70 px-5 py-3.5 text-xs text-slate-500 sm:flex-row">
-              <p>
-                <span className="font-semibold text-slate-700">
-                  Aturan Tie-Breaker SNPMB:
-                </span>{" "}
-                1) Total Rerata S1–S5 → 2) Poin Prestasi (Top 3) → 3) Tren Nilai
-                (S5 − S1) → 4) Urutan NISN.
-              </p>
-              <p className="font-mono text-[11px] tabular-nums text-slate-400">
-                SNPMB Eligible Engine • {dashboard.school.academicYear}
-              </p>
-            </footer>
-          </>
-        )}
-      </main>
+              {/* Footer Note */}
+              <footer className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-slate-200/70 bg-white/70 px-5 py-3.5 text-xs text-slate-500 sm:flex-row">
+                <p>
+                  <span className="font-semibold text-slate-700">
+                    Aturan Tie-Breaker SNPMB:
+                  </span>{" "}
+                  1) Total Rerata S1–S5 → 2) Poin Prestasi (Top 3) → 3) Tren
+                  Nilai (S5 − S1) → 4) Urutan NISN.
+                </p>
+                <p className="font-mono text-[11px] tabular-nums text-slate-400">
+                  SNPMB Eligible Engine • {dashboard.school.academicYear}
+                </p>
+              </footer>
+            </>
+          )}
+        </main>
+      </div>
 
       {/* Modals */}
       {editingStudent && dashboard && (
