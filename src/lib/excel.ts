@@ -2,36 +2,66 @@ import * as XLSX from "xlsx";
 import { isValidNisnFormat, type SubjectGradeInput } from "./eligibility";
 
 export const MAPEL_CODE_MAP: Readonly<Record<string, string>> = {
+  // Agama
+  PAI: "Pendidikan Agama Islam dan Budi Pekerti",
   PAIDBP: "Pendidikan Agama Islam dan Budi Pekerti",
+  PABP: "Pendidikan Agama dan Budi Pekerti",
   PAK: "Pendidikan Agama Kristen",
   PAKT: "Pendidikan Agama Katolik",
   PAH: "Pendidikan Agama Hindu",
   PAB: "Pendidikan Agama Buddha",
+  PAKH: "Pendidikan Agama Khonghucu",
+  // Umum / Wajib
   PP: "Pendidikan Pancasila",
   PKN: "Pendidikan Pancasila",
+  PPKN: "Pendidikan Pancasila",
   BIN: "Bahasa Indonesia",
+  BIND: "Bahasa Indonesia",
+  BI: "Bahasa Indonesia",
   BIG: "Bahasa Inggris",
+  BING: "Bahasa Inggris",
   MU: "Matematika Umum",
   MTK: "Matematika Umum",
+  MAT: "Matematika Umum",
   SEJ: "Sejarah",
+  SEJI: "Sejarah Indonesia",
   PJOK: "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+  PENJAS: "Pendidikan Jasmani, Olahraga, dan Kesehatan",
   SDB: "Seni dan Budaya",
   SBK: "Seni dan Budaya",
+  SENI: "Seni Budaya",
+  SR: "Seni Rupa",
+  SM: "Seni Musik",
+  ST: "Seni Tari",
+  STE: "Seni Teater",
+  // Muatan Lokal & Bahasa Asing
   MLBD: "Muatan Lokal Bahasa Daerah",
   BD: "Bahasa Daerah",
+  BJW: "Bahasa Jawa",
+  BJAWA: "Bahasa Jawa",
+  BAR: "Bahasa Arab",
+  BJP: "Bahasa Jepang",
+  BJR: "Bahasa Jerman",
+  BPR: "Bahasa Perancis",
+  BMN: "Bahasa Mandarin",
+  // Pilihan / Peminatan
   "MTL/BITL/STL": "Matematika / Bahasa Inggris / Sosiologi Tingkat Lanjut",
   MTL: "Matematika Tingkat Lanjut",
+  MTKTL: "Matematika Tingkat Lanjut",
+  BITL: "Bahasa Inggris Tingkat Lanjut",
+  STL: "Sosiologi Tingkat Lanjut",
   INF: "Informatika",
+  TIK: "Informatika",
   BIO: "Biologi",
   KIM: "Kimia",
-  PDK: "Prakarya dan Kewirausahaan",
-  PKWU: "Prakarya dan Kewirausahaan",
   FIS: "Fisika",
-  BITL: "Bahasa Inggris Tingkat Lanjut",
   GEO: "Geografi",
   SOS: "Sosiologi",
   EKO: "Ekonomi",
-  STL: "Sosiologi Tingkat Lanjut",
+  ANT: "Antropologi",
+  PDK: "Prakarya dan Kewirausahaan",
+  PKWU: "Prakarya dan Kewirausahaan",
+  // Terpadu & Lainnya
   IPA: "Ilmu Pengetahuan Alam (Terpadu)",
   IPS: "Ilmu Pengetahuan Sosial (Terpadu)",
   BK: "Bimbingan Konseling",
@@ -144,8 +174,13 @@ export interface ParseStudentsExcelResult {
   rowCount: number;
 }
 
+export interface ParseStudentsExcelOptions {
+  classMapping?: Record<string, string>;
+}
+
 export function parseStudentsExcel(
-  buffer: ArrayBuffer | Uint8Array
+  buffer: ArrayBuffer | Uint8Array,
+  options?: ParseStudentsExcelOptions
 ): ParseStudentsExcelResult {
   const wb = XLSX.read(buffer, { type: "array", raw: true });
   const errors: string[] = [];
@@ -260,7 +295,9 @@ export function parseStudentsExcel(
 
     const major =
       explicitMajor ||
-      (className ? resolvePeminatanFromClass(className) : "Peminatan 1");
+      (className
+        ? resolvePeminatanFromClass(className, options?.classMapping)
+        : "Peminatan 1");
 
     studentMap.set(nisn, {
       nisn,
@@ -306,6 +343,7 @@ export interface ParseLedgerExcelResult {
 
 export interface ParseLedgerOptions {
   classMapping?: Record<string, string>;
+  subjectMapping?: Record<string, string>;
   semesterOverride?: number;
 }
 
@@ -345,13 +383,26 @@ function isStopColumnHeader(text: string): boolean {
   );
 }
 
-function mapSubjectCode(rawCode: string): string {
+export function mapSubjectCode(
+  rawCode: string,
+  customSubjectMap?: Record<string, string>
+): string {
   const cleaned = rawCode.trim().toUpperCase().replace(/\s+/g, " ");
+  const compactSlash = cleaned.replace(/\s*\/\s*/g, "/");
+
+  if (customSubjectMap) {
+    for (const [k, v] of Object.entries(customSubjectMap)) {
+      const normKey = k.trim().toUpperCase().replace(/\s+/g, " ");
+      const normKeySlash = normKey.replace(/\s*\/\s*/g, "/");
+      if ((normKey === cleaned || normKeySlash === compactSlash) && v.trim()) {
+        return v.trim();
+      }
+    }
+  }
+
   if (MAPEL_CODE_MAP[cleaned]) {
     return MAPEL_CODE_MAP[cleaned];
   }
-  // Try removing spaces around slashes (e.g. "MTL / BITL / STL")
-  const compactSlash = cleaned.replace(/\s*\/\s*/g, "/");
   if (MAPEL_CODE_MAP[compactSlash]) {
     return MAPEL_CODE_MAP[compactSlash];
   }
@@ -497,7 +548,7 @@ export function parseERaporLedgerExcel(
 
       subjectCols.push({
         colIndex: c,
-        subjectName: mapSubjectCode(rawCode),
+        subjectName: mapSubjectCode(rawCode, options?.subjectMapping),
       });
     }
 

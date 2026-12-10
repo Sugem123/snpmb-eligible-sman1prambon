@@ -22,9 +22,12 @@ import {
   type SubjectGradeInput,
 } from "./eligibility";
 import type { ParsedCsvStudent } from "./csv";
-import type {
-  ParsedLedgerStudent,
-  ParsedStudentExcelRow,
+import {
+  DEFAULT_CLASS_TO_PEMINATAN,
+  MAPEL_CODE_MAP,
+  resolvePeminatanFromClass,
+  type ParsedLedgerStudent,
+  type ParsedStudentExcelRow,
 } from "./excel";
 import { prisma } from "./prisma";
 import { findUniversityById } from "./universities";
@@ -50,6 +53,8 @@ export interface SchoolConfigDto {
   useAchievementTieBreaker: boolean;
   quotaMode: QuotaMode;
   activeSemesters: 4 | 5;
+  subjectMapping: Record<string, string>;
+  classPeminatanMapping: Record<string, string>;
 }
 
 export interface DashboardStudentDto extends RankedStudent {
@@ -137,6 +142,29 @@ export interface UpdateSchoolInput {
   useAchievementTieBreaker?: boolean;
   quotaMode?: QuotaMode;
   activeSemesters?: 4 | 5;
+  subjectMapping?: Record<string, string>;
+  classPeminatanMapping?: Record<string, string>;
+  applyClassMappingToExisting?: boolean;
+}
+
+function normalizeMappingJson(
+  raw: unknown,
+  fallback: Readonly<Record<string, string>>
+): Record<string, string> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const cleaned: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      const key = k.trim();
+      const val = typeof v === "string" ? v.trim() : "";
+      if (key && val) {
+        cleaned[key] = val;
+      }
+    }
+    if (Object.keys(cleaned).length > 0) {
+      return cleaned;
+    }
+  }
+  return { ...fallback };
 }
 
 export interface CreateStudentInput {
@@ -371,6 +399,8 @@ function getMemoryStore(): MemoryStore {
       school: {
         id: "mem_school_1",
         ...DEFAULT_SCHOOL_SEED,
+        subjectMapping: { ...MAPEL_CODE_MAP },
+        classPeminatanMapping: { ...DEFAULT_CLASS_TO_PEMINATAN },
       },
       students,
       users: [...staffUsers, ...studentUsers],
@@ -844,6 +874,14 @@ export async function recalculateAndSyncSchool(
       useAchievementTieBreaker: school.useAchievementTieBreaker,
       quotaMode,
       activeSemesters,
+      subjectMapping: normalizeMappingJson(
+        school.subjectMapping,
+        MAPEL_CODE_MAP
+      ),
+      classPeminatanMapping: normalizeMappingJson(
+        school.classPeminatanMapping,
+        DEFAULT_CLASS_TO_PEMINATAN
+      ),
     },
     quota: evaluation.quota,
     cutoffScore: evaluation.cutoffScore,
@@ -948,9 +986,58 @@ export async function getStudentPortalData(
   };
 }
 
+export async function getSchoolMappings(): Promise<{
+  subjectMapping: Record<string, string>;
+  classPeminatanMapping: Record<string, string>;
+}> {
+  try {
+    const school = await ensureDefaultDataInDb();
+    return {
+      subjectMapping: normalizeMappingJson(
+        school.subjectMapping,
+        MAPEL_CODE_MAP
+      ),
+      classPeminatanMapping: normalizeMappingJson(
+        school.classPeminatanMapping,
+        DEFAULT_CLASS_TO_PEMINATAN
+      ),
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      return {
+        subjectMapping: normalizeMappingJson(
+          store.school.subjectMapping,
+          MAPEL_CODE_MAP
+        ),
+        classPeminatanMapping: normalizeMappingJson(
+          store.school.classPeminatanMapping,
+          DEFAULT_CLASS_TO_PEMINATAN
+        ),
+      };
+    }
+    return {
+      subjectMapping: { ...MAPEL_CODE_MAP },
+      classPeminatanMapping: { ...DEFAULT_CLASS_TO_PEMINATAN },
+    };
+  }
+}
+
 export async function updateSchoolConfig(
   input: UpdateSchoolInput
 ): Promise<DashboardPayload> {
+  const cleanedSubjectMapping =
+    input.subjectMapping !== undefined
+      ? normalizeMappingJson(input.subjectMapping, MAPEL_CODE_MAP)
+      : undefined;
+  const cleanedClassMapping =
+    input.classPeminatanMapping !== undefined
+      ? normalizeMappingJson(
+          input.classPeminatanMapping,
+          DEFAULT_CLASS_TO_PEMINATAN
+        )
+      : undefined;
+
   try {
     const school = await ensureDefaultDataInDb();
     await prisma.schoolConfig.update({
@@ -977,8 +1064,37 @@ export async function updateSchoolConfig(
         ...(input.activeSemesters !== undefined
           ? { activeSemesters: input.activeSemesters }
           : {}),
+        ...(cleanedSubjectMapping !== undefined
+          ? { subjectMapping: cleanedSubjectMapping as Prisma.InputJsonValue }
+          : {}),
+        ...(cleanedClassMapping !== undefined
+          ? {
+              classPeminatanMapping:
+                cleanedClassMapping as Prisma.InputJsonValue,
+            }
+          : {}),
       },
     });
+
+    if (input.applyClassMappingToExisting && cleanedClassMapping) {
+      const existingStudents = await prisma.student.findMany({
+        where: { schoolId: school.id, className: { not: null } },
+        select: { id: true, className: true, major: true },
+      });
+      for (const st of existingStudents) {
+        if (!st.className) continue;
+        const resolved = resolvePeminatanFromClass(
+          st.className,
+          cleanedClassMapping
+        );
+        if (resolved !== st.major) {
+          await prisma.student.update({
+            where: { id: st.id },
+            data: { major: resolved },
+          });
+        }
+      }
+    }
 
     return await recalculateAndSyncSchool(school.id);
   } catch (error) {
@@ -986,8 +1102,44 @@ export async function updateSchoolConfig(
       const store = getMemoryStore();
       store.school = {
         ...store.school,
-        ...input,
+        ...(input.npsn !== undefined ? { npsn: input.npsn } : {}),
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.accreditation !== undefined
+          ? { accreditation: input.accreditation }
+          : {}),
+        ...(input.usesERapor !== undefined
+          ? { usesERapor: input.usesERapor }
+          : {}),
+        ...(input.totalGrade12 !== undefined
+          ? { totalGrade12: input.totalGrade12 }
+          : {}),
+        ...(input.academicYear !== undefined
+          ? { academicYear: input.academicYear }
+          : {}),
+        ...(input.useAchievementTieBreaker !== undefined
+          ? { useAchievementTieBreaker: input.useAchievementTieBreaker }
+          : {}),
+        ...(input.quotaMode !== undefined ? { quotaMode: input.quotaMode } : {}),
+        ...(input.activeSemesters !== undefined
+          ? { activeSemesters: input.activeSemesters }
+          : {}),
+        ...(cleanedSubjectMapping !== undefined
+          ? { subjectMapping: cleanedSubjectMapping }
+          : {}),
+        ...(cleanedClassMapping !== undefined
+          ? { classPeminatanMapping: cleanedClassMapping }
+          : {}),
       };
+      if (input.applyClassMappingToExisting && cleanedClassMapping) {
+        for (const st of store.students) {
+          if (st.className) {
+            st.major = resolvePeminatanFromClass(
+              st.className,
+              cleanedClassMapping
+            );
+          }
+        }
+      }
       return buildMemoryDashboard();
     }
     handlePrismaKnownError(error);

@@ -49,6 +49,13 @@ const updateSchoolSchema = z.object({
       }),
     })
     .optional(),
+  subjectMapping: z
+    .record(z.string().trim().min(1), z.string().trim().min(1))
+    .optional(),
+  classPeminatanMapping: z
+    .record(z.string().trim().min(1), z.string().trim().min(1))
+    .optional(),
+  applyClassMappingToExisting: z.boolean().optional(),
 });
 
 export async function PUT(req: Request) {

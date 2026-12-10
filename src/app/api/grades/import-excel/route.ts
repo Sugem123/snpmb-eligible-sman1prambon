@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { ApiError, importLedgerFromExcel } from "@/lib/db-service";
+import {
+  ApiError,
+  getSchoolMappings,
+  importLedgerFromExcel,
+} from "@/lib/db-service";
 import { parseERaporLedgerExcel } from "@/lib/excel";
 
 export async function POST(req: Request) {
@@ -63,9 +67,15 @@ export async function POST(req: Request) {
       );
     }
 
+    const { subjectMapping, classPeminatanMapping } = await getSchoolMappings();
+    const effectiveClassMapping = classMapping
+      ? { ...classPeminatanMapping, ...classMapping }
+      : classPeminatanMapping;
+
     const buffer = await file.arrayBuffer();
     const parsed = parseERaporLedgerExcel(buffer, {
-      classMapping,
+      classMapping: effectiveClassMapping,
+      subjectMapping,
       semesterOverride,
     });
 

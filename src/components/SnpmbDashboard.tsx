@@ -17,15 +17,11 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-  Upload,
   UserPlus,
   X,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
-import {
-  generateEligiblePdssCsv,
-  generateTemplateCsv,
-} from "@/lib/csv";
+import { generateEligiblePdssCsv } from "@/lib/csv";
 import type {
   CreateStudentInput,
   DashboardPayload,
@@ -36,7 +32,7 @@ import type {
 import type { EligibilityDecision } from "@/lib/eligibility";
 import AddStudentModal from "./AddStudentModal";
 import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
-import CsvImportModal, { triggerCsvDownload } from "./CsvImportModal";
+import { triggerCsvDownload } from "./CsvImportModal";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
 import ExcelImportModal from "./ExcelImportModal";
 import GradeEditorModal from "./GradeEditorModal";
@@ -64,14 +60,6 @@ interface ApiErrorBody {
   error?: string;
 }
 
-interface ImportApiResponse {
-  format: string;
-  importedCount: number;
-  updatedCount: number;
-  errors: string[];
-  dashboard: DashboardPayload;
-}
-
 async function parseErrorMessage(
   res: Response,
   fallback: string
@@ -96,7 +84,6 @@ export default function SnpmbDashboard({
   const [isSavingSchool, setIsSavingSchool] = useState(false);
   const [isSavingGrades, setIsSavingGrades] = useState(false);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
-  const [isImportingCsv, setIsImportingCsv] = useState(false);
   const [isDeletingStudent, setIsDeletingStudent] = useState(false);
   const [isSavingDecision, setIsSavingDecision] = useState(false);
 
@@ -109,7 +96,6 @@ export default function SnpmbDashboard({
     useState<DashboardStudentDto | null>(null);
   const [deletingStudent, setDeletingStudent] =
     useState<DashboardStudentDto | null>(null);
-  const [showImportModal, setShowImportModal] = useState(false);
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
@@ -319,40 +305,6 @@ export default function SnpmbDashboard({
     }
   };
 
-  const handleImportCsv = async (csvText: string) => {
-    setIsImportingCsv(true);
-    try {
-      const res = await fetch("/api/grades/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ csvText }),
-      });
-      if (!res.ok) {
-        const msg = await parseErrorMessage(
-          res,
-          "Gagal mengimpor file CSV nilai rapor."
-        );
-        throw new Error(msg);
-      }
-      const data = (await res.json()) as ImportApiResponse;
-      setDashboard(data.dashboard);
-      setShowImportModal(false);
-      pushToast(
-        "success",
-        `Import CSV berhasil (${data.format})`,
-        `${data.importedCount} siswa baru ditambahkan, ${data.updatedCount} siswa diperbarui.`
-      );
-    } catch (err) {
-      pushToast(
-        "error",
-        "Import CSV gagal",
-        err instanceof Error ? err.message : undefined
-      );
-    } finally {
-      setIsImportingCsv(false);
-    }
-  };
-
   const handleSaveDecision = async (
     studentId: string,
     decision: EligibilityDecision,
@@ -436,20 +388,6 @@ export default function SnpmbDashboard({
       "success",
       "Export PDSS berhasil diunduh",
       `${eligibleCount} siswa eligible diekspor ke format CSV siap PDSS.`
-    );
-  };
-
-  const handleDownloadTemplate = (format: "LONG" | "WIDE" | "SUMMARY") => {
-    const content = generateTemplateCsv(format);
-    triggerCsvDownload(
-      `template_nilai_snpmb_${format.toLowerCase()}.csv`,
-      content
-    );
-    setShowTemplateMenu(false);
-    pushToast(
-      "info",
-      `Template ${format} diunduh`,
-      "Gunakan file tersebut sebagai acuan pengisian nilai rapor."
     );
   };
 
@@ -580,7 +518,7 @@ export default function SnpmbDashboard({
                 Tambah Siswa
               </button>
 
-              {/* Template Dropdown */}
+              {/* Template Excel Dropdown */}
               <div className="relative" ref={templateMenuRef}>
                 <button
                   type="button"
@@ -588,7 +526,7 @@ export default function SnpmbDashboard({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
                 >
                   <FileSpreadsheet className="h-4 w-4 text-sky-300" />
-                  Template CSV
+                  Template Excel
                   <ChevronDown className="h-3.5 w-3.5 text-slate-300" />
                 </button>
 
@@ -623,46 +561,6 @@ export default function SnpmbDashboard({
                         Multi-sheet SEM 1–SEM 5 SMAN 1 Prambon
                       </span>
                     </a>
-                    <div className="my-1 border-t border-slate-100" />
-                    <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                      Template CSV (.csv)
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadTemplate("LONG")}
-                      className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-indigo-50"
-                    >
-                      <span className="text-xs font-bold text-slate-900">
-                        Template Format Long
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        1 baris per mapel per semester
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadTemplate("WIDE")}
-                      className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-indigo-50"
-                    >
-                      <span className="text-xs font-bold text-slate-900">
-                        Template Format Wide
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        Kolom mapel melebar per semester
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDownloadTemplate("SUMMARY")}
-                      className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-indigo-50"
-                    >
-                      <span className="text-xs font-bold text-slate-900">
-                        Template Format Summary
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        Ringkasan rerata S1–S5 per siswa
-                      </span>
-                    </button>
                   </div>
                 )}
               </div>
@@ -675,16 +573,6 @@ export default function SnpmbDashboard({
               >
                 <FileSpreadsheet className="h-4 w-4" />
                 Import Excel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowImportModal(true)}
-                disabled={!dashboard}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/20 disabled:opacity-50"
-              >
-                <Upload className="h-4 w-4 text-amber-300" />
-                Import CSV
               </button>
 
               <button
@@ -909,16 +797,9 @@ export default function SnpmbDashboard({
         />
       )}
 
-      {showImportModal && (
-        <CsvImportModal
-          isImporting={isImportingCsv}
-          onClose={() => setShowImportModal(false)}
-          onImport={handleImportCsv}
-        />
-      )}
-
       {showExcelModal && (
         <ExcelImportModal
+          defaultClassMapping={dashboard?.school.classPeminatanMapping}
           onClose={() => setShowExcelModal(false)}
           onImported={(updatedDashboard, summaryText) => {
             setDashboard(updatedDashboard);

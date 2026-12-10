@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { ApiError, importStudentsFromExcel } from "@/lib/db-service";
+import {
+  ApiError,
+  getSchoolMappings,
+  importStudentsFromExcel,
+} from "@/lib/db-service";
 import { parseStudentsExcel } from "@/lib/excel";
 
 export async function POST(req: Request) {
@@ -21,8 +25,11 @@ export async function POST(req: Request) {
       );
     }
 
+    const { classPeminatanMapping } = await getSchoolMappings();
     const buffer = await file.arrayBuffer();
-    const parsed = parseStudentsExcel(buffer);
+    const parsed = parseStudentsExcel(buffer, {
+      classMapping: classPeminatanMapping,
+    });
 
     if (parsed.students.length === 0) {
       return NextResponse.json(

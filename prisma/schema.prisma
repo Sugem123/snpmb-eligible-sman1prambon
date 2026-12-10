@@ -49,6 +49,8 @@ model SchoolConfig {
   useAchievementTieBreaker Boolean       @default(true)
   quotaMode                String        @default("PER_MAJOR")
   activeSemesters          Int           @default(5)
+  subjectMapping           Json?
+  classPeminatanMapping    Json?
   updatedAt                DateTime      @updatedAt
   students                 Student[]
 }

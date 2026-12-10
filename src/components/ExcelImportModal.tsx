@@ -20,6 +20,7 @@ import type { DashboardPayload } from "@/lib/db-service";
 type ExcelTab = "students" | "ledger";
 
 interface ExcelImportModalProps {
+  defaultClassMapping?: Record<string, string>;
   onClose: () => void;
   onImported: (dashboard: DashboardPayload, summaryText: string) => void;
 }
@@ -64,6 +65,7 @@ const PEMINATAN_OPTIONS = [
 ];
 
 export default function ExcelImportModal({
+  defaultClassMapping,
   onClose,
   onImported,
 }: ExcelImportModalProps) {
@@ -85,7 +87,7 @@ export default function ExcelImportModal({
   >("keep");
   const [showMapping, setShowMapping] = useState(false);
   const [classMapping, setClassMapping] = useState<Record<string, string>>(
-    () => ({ ...DEFAULT_CLASS_MAPPING })
+    () => ({ ...(defaultClassMapping ?? DEFAULT_CLASS_MAPPING) })
   );
   const [isDraggingLedger, setIsDraggingLedger] = useState(false);
   const ledgerFileRef = useRef<HTMLInputElement | null>(null);
