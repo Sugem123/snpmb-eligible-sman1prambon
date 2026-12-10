@@ -38,6 +38,7 @@ import AddStudentModal from "./AddStudentModal";
 import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
 import CsvImportModal, { triggerCsvDownload } from "./CsvImportModal";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
+import ExcelImportModal from "./ExcelImportModal";
 import GradeEditorModal from "./GradeEditorModal";
 import KpiAndChartSection from "./KpiAndChartSection";
 import RankingTable from "./RankingTable";
@@ -109,6 +110,7 @@ export default function SnpmbDashboard({
   const [deletingStudent, setDeletingStudent] =
     useState<DashboardStudentDto | null>(null);
   const [showImportModal, setShowImportModal] = useState(false);
+  const [showExcelModal, setShowExcelModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
 
@@ -591,7 +593,40 @@ export default function SnpmbDashboard({
                 </button>
 
                 {showTemplateMenu && (
-                  <div className="animate-modal-in absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-premium">
+                  <div className="animate-modal-in absolute right-0 z-30 mt-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-premium">
+                    <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Template Excel (.xlsx)
+                    </p>
+                    <a
+                      href="/api/templates/excel?type=students"
+                      download
+                      onClick={() => setShowTemplateMenu(false)}
+                      className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-emerald-50"
+                    >
+                      <span className="text-xs font-bold text-emerald-800">
+                        Template Excel Data Siswa
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        NO, NAMA, NISN, NIS, ORANG TUA
+                      </span>
+                    </a>
+                    <a
+                      href="/api/templates/excel?type=ledger"
+                      download
+                      onClick={() => setShowTemplateMenu(false)}
+                      className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-emerald-50"
+                    >
+                      <span className="text-xs font-bold text-emerald-800">
+                        Template Excel Leger e-Rapor
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Multi-sheet SEM 1–SEM 5 SMAN 1 Prambon
+                      </span>
+                    </a>
+                    <div className="my-1 border-t border-slate-100" />
+                    <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Template CSV (.csv)
+                    </p>
                     <button
                       type="button"
                       onClick={() => handleDownloadTemplate("LONG")}
@@ -631,6 +666,16 @@ export default function SnpmbDashboard({
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShowExcelModal(true)}
+                disabled={!dashboard}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-400 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Import Excel
+              </button>
 
               <button
                 type="button"
@@ -786,12 +831,15 @@ export default function SnpmbDashboard({
                   quota={dashboard.quota}
                   cutoffScore={dashboard.cutoffScore}
                   summary={dashboard.summary}
+                  majorBreakdown={dashboard.majorBreakdown}
+                  quotaMode={dashboard.school.quotaMode}
                   students={dashboard.students}
                 />
 
                 {/* 3. Tabel Pemeringkatan Interaktif */}
                 <RankingTable
                   students={dashboard.students}
+                  majorBreakdown={dashboard.majorBreakdown}
                   onEditGrades={(student) => setEditingStudent(student)}
                   onViewTrend={(student) => setTrendStudent(student)}
                   onConfirmDecision={(student) => setDecisionStudent(student)}
@@ -866,6 +914,16 @@ export default function SnpmbDashboard({
           isImporting={isImportingCsv}
           onClose={() => setShowImportModal(false)}
           onImport={handleImportCsv}
+        />
+      )}
+
+      {showExcelModal && (
+        <ExcelImportModal
+          onClose={() => setShowExcelModal(false)}
+          onImported={(updatedDashboard, summaryText) => {
+            setDashboard(updatedDashboard);
+            pushToast("success", "Import Excel berhasil", summaryText);
+          }}
         />
       )}
 

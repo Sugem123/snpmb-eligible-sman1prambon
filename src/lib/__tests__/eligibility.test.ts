@@ -725,4 +725,212 @@ describe("evaluateEligibility", () => {
       });
     });
   });
+
+  describe("quotaMode: PER_MAJOR (per Peminatan)", () => {
+    function buildFourMajorCohort(): StudentRecord[] {
+      return [
+        // Peminatan 1: 5 students -> ceil(5 * 40%) = 2 seats
+        makeStudent({ id: "p1-1", nisn: "0083000101", major: "Peminatan 1", semesters: [96, 96, 96, 96, 96] }),
+        makeStudent({ id: "p1-2", nisn: "0083000102", major: "Peminatan 1", semesters: [94, 94, 94, 94, 94] }),
+        makeStudent({ id: "p1-3", nisn: "0083000103", major: "Peminatan 1", semesters: [92, 92, 92, 92, 92] }),
+        makeStudent({ id: "p1-4", nisn: "0083000104", major: "Peminatan 1", semesters: [88, 88, 88, 88, 88] }),
+        makeStudent({ id: "p1-5", nisn: "0083000105", major: "Peminatan 1", semesters: [84, 84, 84, 84, 84] }),
+
+        // Peminatan 2: 4 students -> ceil(4 * 40%) = 2 seats
+        makeStudent({ id: "p2-1", nisn: "0083000201", major: "Peminatan 2", semesters: [95, 95, 95, 95, 95] }),
+        makeStudent({ id: "p2-2", nisn: "0083000202", major: "Peminatan 2", semesters: [91, 91, 91, 91, 91] }),
+        makeStudent({ id: "p2-3", nisn: "0083000203", major: "Peminatan 2", semesters: [90, 90, 90, 90, 90] }),
+        makeStudent({ id: "p2-4", nisn: "0083000204", major: "Peminatan 2", semesters: [85, 85, 85, 85, 85] }),
+
+        // Peminatan 3: 3 students -> ceil(3 * 40%) = 2 seats
+        makeStudent({ id: "p3-1", nisn: "0083000301", major: "Peminatan 3", semesters: [93, 93, 93, 93, 93] }),
+        makeStudent({ id: "p3-2", nisn: "0083000302", major: "Peminatan 3", semesters: [89, 89, 89, 89, 89] }),
+        makeStudent({ id: "p3-3", nisn: "0083000303", major: "Peminatan 3", semesters: [86, 86, 86, 86, 86] }),
+
+        // Peminatan 4: 2 students -> ceil(2 * 40%) = 1 seat
+        makeStudent({ id: "p4-1", nisn: "0083000401", major: "Peminatan 4", semesters: [87, 87, 87, 87, 87] }),
+        makeStudent({ id: "p4-2", nisn: "0083000402", major: "Peminatan 4", semesters: [82, 82, 82, 82, 82] }),
+      ];
+    }
+
+    it("calculates independent Math.ceil(groupTotal * 40%) seats per Peminatan, assigns groupRank, merges school-wide rank, and reports majorBreakdown", () => {
+      const cohort = buildFourMajorCohort();
+      const result = evaluateEligibility(cohort, {
+        accreditation: "A",
+        usesERapor: false,
+        totalStudents: cohort.length,
+        quotaMode: "PER_MAJOR",
+      });
+
+      // Total quota seats = 2 + 2 + 2 + 1 = 7
+      expect(result.quota.quotaSeats).toBe(7);
+      expect(result.summary.eligibleCount).toBe(7);
+      expect(result.summary.notEligibleCount).toBe(7);
+
+      // Breakdown per Peminatan
+      expect(result.majorBreakdown).toEqual([
+        {
+          major: "Peminatan 1",
+          totalStudents: 5,
+          validCount: 5,
+          declinedCount: 0,
+          incompleteCount: 0,
+          quotaSeats: 2,
+          eligibleCount: 2,
+          cutoffScore: 94,
+        },
+        {
+          major: "Peminatan 2",
+          totalStudents: 4,
+          validCount: 4,
+          declinedCount: 0,
+          incompleteCount: 0,
+          quotaSeats: 2,
+          eligibleCount: 2,
+          cutoffScore: 91,
+        },
+        {
+          major: "Peminatan 3",
+          totalStudents: 3,
+          validCount: 3,
+          declinedCount: 0,
+          incompleteCount: 0,
+          quotaSeats: 2,
+          eligibleCount: 2,
+          cutoffScore: 89,
+        },
+        {
+          major: "Peminatan 4",
+          totalStudents: 2,
+          validCount: 2,
+          declinedCount: 0,
+          incompleteCount: 0,
+          quotaSeats: 1,
+          eligibleCount: 1,
+          cutoffScore: 87,
+        },
+      ]);
+
+      // All 7 ELIGIBLE students are merged and ranked 1..7 school-wide by score
+      const eligible = result.ranked.filter((s) => s.status === "ELIGIBLE");
+      expect(eligible.map((s) => ({ id: s.id, rank: s.rank, groupRank: s.groupRank }))).toEqual([
+        { id: "p1-1", rank: 1, groupRank: 1 }, // 96
+        { id: "p2-1", rank: 2, groupRank: 1 }, // 95
+        { id: "p1-2", rank: 3, groupRank: 2 }, // 94
+        { id: "p3-1", rank: 4, groupRank: 1 }, // 93
+        { id: "p2-2", rank: 5, groupRank: 2 }, // 91
+        { id: "p3-2", rank: 6, groupRank: 2 }, // 89
+        { id: "p4-1", rank: 7, groupRank: 1 }, // 87 (even though p1-3 has 92, p4-1 wins Peminatan 4 seat!)
+      ]);
+
+      // School-wide cutoffScore is the lowest eligible score (87)
+      expect(result.cutoffScore).toBe(87);
+    });
+
+    it("promotes ONLY the next reserve in Peminatan 1 when a top Peminatan 1 student declines (no spillover to Peminatan 2)", () => {
+      const cohort = buildFourMajorCohort().map((s) =>
+        s.id === "p1-1" ? { ...s, eligibilityDecision: "DECLINED" as const } : s
+      );
+
+      const result = evaluateEligibility(cohort, {
+        accreditation: "A",
+        usesERapor: false,
+        totalStudents: cohort.length,
+        quotaMode: "PER_MAJOR",
+      });
+
+      const byId = new Map(result.ranked.map((s) => [s.id, s]));
+
+      // p1-1 declined -> rank null, groupRank null
+      expect(byId.get("p1-1")?.status).toBe("DECLINED");
+      expect(byId.get("p1-1")?.rank).toBeNull();
+      expect(byId.get("p1-1")?.groupRank).toBeNull();
+
+      // p1-2 becomes groupRank 1, p1-3 promoted to groupRank 2 ELIGIBLE
+      expect(byId.get("p1-2")?.status).toBe("ELIGIBLE");
+      expect(byId.get("p1-2")?.groupRank).toBe(1);
+      expect(byId.get("p1-3")?.status).toBe("ELIGIBLE");
+      expect(byId.get("p1-3")?.groupRank).toBe(2);
+
+      // Peminatan 2 reserve (p2-3) MUST remain NOT_ELIGIBLE
+      expect(byId.get("p2-3")?.status).toBe("NOT_ELIGIBLE");
+      expect(byId.get("p2-3")?.groupRank).toBe(3);
+
+      const p1Breakdown = result.majorBreakdown.find((m) => m.major === "Peminatan 1");
+      expect(p1Breakdown?.declinedCount).toBe(1);
+      expect(p1Breakdown?.eligibleCount).toBe(2);
+      expect(p1Breakdown?.cutoffScore).toBe(92);
+
+      const p2Breakdown = result.majorBreakdown.find((m) => m.major === "Peminatan 2");
+      expect(p2Breakdown?.eligibleCount).toBe(2);
+      expect(p2Breakdown?.cutoffScore).toBe(91);
+    });
+  });
+
+  describe("activeSemesters: 4 (S1-S4 simulation)", () => {
+    it("aggregates S1-S4 with hasCompleteSemesters: true even when S5 has no grades", () => {
+      const grades: SubjectGradeInput[] = [
+        { semester: 1, subjectName: "Matematika", score: 84 },
+        { semester: 2, subjectName: "Matematika", score: 88 },
+        { semester: 3, subjectName: "Matematika", score: 92 },
+        { semester: 4, subjectName: "Matematika", score: 96 },
+      ];
+
+      const agg4 = aggregateSubjectGrades(grades, 4);
+      expect(agg4.hasCompleteSemesters).toBe(true);
+      expect(agg4.overallAvg).toBe(90); // (84+88+92+96)/4
+      expect(agg4.sem5Avg).toBe(0);
+
+      // Default 5-semester mode still sees it as incomplete
+      const agg5 = aggregateSubjectGrades(grades, 5);
+      expect(agg5.hasCompleteSemesters).toBe(false);
+    });
+
+    it("evaluates students with valid S1-S4 and sem5=0 as valid, computes average over 4 semesters and trendSlope = sem4 - sem1", () => {
+      const students: StudentRecord[] = [
+        makeStudent({
+          id: "rising",
+          nisn: "0084000001",
+          semesters: [86, 88, 92, 94, 0], // avg4 = 90, trend = 94 - 86 = +8
+        }),
+        makeStudent({
+          id: "flat",
+          nisn: "0084000002",
+          semesters: [90, 90, 90, 90, 0], // avg4 = 90, trend = 90 - 90 = 0
+        }),
+        makeStudent({
+          id: "missingSem4",
+          nisn: "0084000003",
+          semesters: [95, 95, 95, 0, 0], // missing S4 -> INCOMPLETE_DATA
+        }),
+      ];
+
+      const result = evaluateEligibility(students, {
+        accreditation: "A",
+        usesERapor: false,
+        totalStudents: 3, // ceil(1.2) = 2 seats
+        activeSemesters: 4,
+      });
+
+      const byId = new Map(result.ranked.map((s) => [s.id, s]));
+
+      expect(byId.get("rising")?.status).toBe("ELIGIBLE");
+      expect(byId.get("rising")?.rank).toBe(1);
+      expect(byId.get("rising")?.averageScore).toBe(90);
+      expect(byId.get("rising")?.trendSlope).toBe(8);
+
+      expect(byId.get("flat")?.status).toBe("ELIGIBLE");
+      expect(byId.get("flat")?.rank).toBe(2);
+      expect(byId.get("flat")?.averageScore).toBe(90);
+      expect(byId.get("flat")?.trendSlope).toBe(0);
+
+      expect(byId.get("missingSem4")?.status).toBe("INCOMPLETE_DATA");
+      expect(byId.get("missingSem4")?.rank).toBeNull();
+      expect(byId.get("missingSem4")?.adminIssues[0]).toContain("Semester 1-4");
+
+      expect(result.summary.validCount).toBe(2);
+      expect(result.summary.eligibleCount).toBe(2);
+      expect(result.summary.incompleteCount).toBe(1);
+    });
+  });
 });

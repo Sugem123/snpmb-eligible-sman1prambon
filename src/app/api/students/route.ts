@@ -21,8 +21,11 @@ const achievementSchema = z.object({
 
 const createStudentSchema = z.object({
   nisn: z.string().trim().min(4, "NISN minimal 4 karakter.").max(20),
+  nis: z.string().trim().max(30).nullable().optional(),
   name: z.string().trim().min(2, "Nama siswa minimal 2 karakter.").max(120),
-  major: z.string().trim().min(1, "Peminatan wajib diisi.").default("MIPA"),
+  parentName: z.string().trim().max(120).nullable().optional(),
+  className: z.string().trim().max(30).nullable().optional(),
+  major: z.string().trim().min(1, "Peminatan wajib diisi.").default("Peminatan 1"),
   hasValidNisn: z.boolean().default(true),
   hasTkaScore: z.boolean().default(true),
   subjectGrades: z.array(subjectGradeSchema).optional(),

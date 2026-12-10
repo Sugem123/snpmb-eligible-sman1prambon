@@ -14,12 +14,18 @@ import {
   type EligibilityDecision,
   type EligibilityStatus,
   type EligibilitySummary,
+  type MajorQuotaBreakdown,
+  type QuotaMode,
   type RankedStudent,
   type SchoolQuotaResult,
   type StudentRecord,
   type SubjectGradeInput,
 } from "./eligibility";
 import type { ParsedCsvStudent } from "./csv";
+import type {
+  ParsedLedgerStudent,
+  ParsedStudentExcelRow,
+} from "./excel";
 import { prisma } from "./prisma";
 import { findUniversityById } from "./universities";
 import {
@@ -42,9 +48,14 @@ export interface SchoolConfigDto {
   totalGrade12: number;
   academicYear: string;
   useAchievementTieBreaker: boolean;
+  quotaMode: QuotaMode;
+  activeSemesters: 4 | 5;
 }
 
 export interface DashboardStudentDto extends RankedStudent {
+  nis: string | null;
+  parentName: string | null;
+  className: string | null;
   sem1Avg: number;
   sem2Avg: number;
   sem3Avg: number;
@@ -69,6 +80,7 @@ export interface DashboardPayload {
   quota: SchoolQuotaResult;
   cutoffScore: number | null;
   summary: EligibilitySummary;
+  majorBreakdown: MajorQuotaBreakdown[];
   students: DashboardStudentDto[];
   pendingCorrectionsCount: number;
   storageMode: StorageMode;
@@ -123,11 +135,16 @@ export interface UpdateSchoolInput {
   totalGrade12?: number;
   academicYear?: string;
   useAchievementTieBreaker?: boolean;
+  quotaMode?: QuotaMode;
+  activeSemesters?: 4 | 5;
 }
 
 export interface CreateStudentInput {
   nisn: string;
+  nis?: string | null;
   name: string;
+  parentName?: string | null;
+  className?: string | null;
   major: string;
   hasValidNisn: boolean;
   hasTkaScore: boolean;
@@ -137,7 +154,10 @@ export interface CreateStudentInput {
 
 export interface UpdateStudentInput {
   nisn?: string;
+  nis?: string | null;
   name?: string;
+  parentName?: string | null;
+  className?: string | null;
   major?: string;
   hasValidNisn?: boolean;
   hasTkaScore?: boolean;
@@ -197,7 +217,10 @@ export class ApiError extends Error {
 interface MemoryStudent {
   id: string;
   nisn: string;
+  nis: string | null;
   name: string;
+  parentName: string | null;
+  className: string | null;
   major: string;
   hasValidNisn: boolean;
   hasTkaScore: boolean;
@@ -270,7 +293,10 @@ function getMemoryStore(): MemoryStore {
       return {
         id: `mem_student_${idx + 1}`,
         nisn: s.nisn,
+        nis: s.nis ?? null,
         name: s.name,
+        parentName: s.parentName ?? null,
+        className: s.className ?? null,
         major: s.major,
         hasValidNisn: s.hasValidNisn,
         hasTkaScore: s.hasTkaScore,
@@ -356,14 +382,20 @@ function getMemoryStore(): MemoryStore {
 
 function buildMemoryDashboard(): DashboardPayload {
   const store = getMemoryStore();
+  const activeSemesters: 4 | 5 = store.school.activeSemesters === 4 ? 4 : 5;
+  const quotaMode: QuotaMode =
+    store.school.quotaMode === "SCHOOL_WIDE" ? "SCHOOL_WIDE" : "PER_MAJOR";
 
   const records: StudentRecord[] = store.students.map((s) => {
-    const agg = aggregateSubjectGrades(s.subjectGrades);
+    const agg = aggregateSubjectGrades(s.subjectGrades, activeSemesters);
     const achPts = calculateTopAchievementPoints(s.achievements);
     return {
       id: s.id,
       nisn: s.nisn,
+      nis: s.nis,
       name: s.name,
+      parentName: s.parentName,
+      className: s.className,
       major: s.major,
       hasValidNisn: s.hasValidNisn,
       hasTkaScore: s.hasTkaScore,
@@ -379,6 +411,8 @@ function buildMemoryDashboard(): DashboardPayload {
       accreditation: store.school.accreditation,
       usesERapor: store.school.usesERapor,
       totalStudents: store.school.totalGrade12,
+      quotaMode,
+      activeSemesters,
     },
     store.school.useAchievementTieBreaker
   );
@@ -389,6 +423,9 @@ function buildMemoryDashboard(): DashboardPayload {
     const raw = rawById.get(ranked.id);
     return {
       ...ranked,
+      nis: raw?.nis ?? null,
+      parentName: raw?.parentName ?? null,
+      className: raw?.className ?? null,
       sem1Avg: ranked.semesters[0],
       sem2Avg: ranked.semesters[1],
       sem3Avg: ranked.semesters[2],
@@ -418,6 +455,7 @@ function buildMemoryDashboard(): DashboardPayload {
     quota: evaluation.quota,
     cutoffScore: evaluation.cutoffScore,
     summary: evaluation.summary,
+    majorBreakdown: evaluation.majorBreakdown,
     students,
     pendingCorrectionsCount,
     storageMode: "memory",
@@ -523,7 +561,10 @@ async function ensureDefaultDataInDb() {
       const created = await prisma.student.create({
         data: {
           nisn: s.nisn,
+          nis: s.nis ?? null,
           name: s.name,
+          parentName: s.parentName ?? null,
+          className: s.className ?? null,
           major: s.major,
           hasValidNisn: s.hasValidNisn,
           hasTkaScore: s.hasTkaScore,
@@ -679,8 +720,12 @@ export async function recalculateAndSyncSchool(
     }
   >();
 
+  const activeSemesters: 4 | 5 = school.activeSemesters === 4 ? 4 : 5;
+  const quotaMode: QuotaMode =
+    school.quotaMode === "SCHOOL_WIDE" ? "SCHOOL_WIDE" : "PER_MAJOR";
+
   const records: StudentRecord[] = dbStudents.map((s) => {
-    const agg = aggregateSubjectGrades(s.subjectGrades);
+    const agg = aggregateSubjectGrades(s.subjectGrades, activeSemesters);
     const achPts = calculateTopAchievementPoints(s.achievements);
     computedById.set(s.id, {
       semesters: agg.semesters,
@@ -691,7 +736,10 @@ export async function recalculateAndSyncSchool(
     return {
       id: s.id,
       nisn: s.nisn,
+      nis: s.nis,
       name: s.name,
+      parentName: s.parentName,
+      className: s.className,
       major: s.major,
       hasValidNisn: s.hasValidNisn,
       hasTkaScore: s.hasTkaScore,
@@ -707,29 +755,37 @@ export async function recalculateAndSyncSchool(
       accreditation: school.accreditation as Accreditation,
       usesERapor: school.usesERapor,
       totalStudents: school.totalGrade12,
+      quotaMode,
+      activeSemesters,
     },
     school.useAchievementTieBreaker
   );
 
-  await prisma.$transaction(
-    evaluation.ranked.map((ranked) => {
-      const comp = computedById.get(ranked.id);
-      return prisma.student.update({
-        where: { id: ranked.id },
-        data: {
-          sem1Avg: comp?.semesters[0] ?? 0,
-          sem2Avg: comp?.semesters[1] ?? 0,
-          sem3Avg: comp?.semesters[2] ?? 0,
-          sem4Avg: comp?.semesters[3] ?? 0,
-          sem5Avg: comp?.semesters[4] ?? 0,
-          overallAvg: ranked.averageScore,
-          achievementPts: ranked.achievementPoints,
-          rank: ranked.rank,
-          status: ranked.status as EligibilityStatus,
-        },
-      });
-    })
-  );
+  // Batch student updates in chunks of 50 for fast 350+ student recalculation
+  const CHUNK_SIZE = 50;
+  for (let i = 0; i < evaluation.ranked.length; i += CHUNK_SIZE) {
+    const chunk = evaluation.ranked.slice(i, i + CHUNK_SIZE);
+    await prisma.$transaction(
+      chunk.map((ranked) => {
+        const comp = computedById.get(ranked.id);
+        return prisma.student.update({
+          where: { id: ranked.id },
+          data: {
+            sem1Avg: comp?.semesters[0] ?? 0,
+            sem2Avg: comp?.semesters[1] ?? 0,
+            sem3Avg: comp?.semesters[2] ?? 0,
+            sem4Avg: comp?.semesters[3] ?? 0,
+            sem5Avg: comp?.semesters[4] ?? 0,
+            overallAvg: ranked.averageScore,
+            achievementPts: ranked.achievementPoints,
+            rank: ranked.rank,
+            groupRank: ranked.groupRank,
+            status: ranked.status as EligibilityStatus,
+          },
+        });
+      })
+    );
+  }
 
   const rawById = new Map(dbStudents.map((s) => [s.id, s]));
 
@@ -737,6 +793,9 @@ export async function recalculateAndSyncSchool(
     const raw = rawById.get(ranked.id);
     return {
       ...ranked,
+      nis: raw?.nis ?? null,
+      parentName: raw?.parentName ?? null,
+      className: raw?.className ?? null,
       sem1Avg: ranked.semesters[0],
       sem2Avg: ranked.semesters[1],
       sem3Avg: ranked.semesters[2],
@@ -783,10 +842,13 @@ export async function recalculateAndSyncSchool(
       totalGrade12: school.totalGrade12,
       academicYear: school.academicYear,
       useAchievementTieBreaker: school.useAchievementTieBreaker,
+      quotaMode,
+      activeSemesters,
     },
     quota: evaluation.quota,
     cutoffScore: evaluation.cutoffScore,
     summary: evaluation.summary,
+    majorBreakdown: evaluation.majorBreakdown,
     students,
     pendingCorrectionsCount,
     storageMode: "postgres",
@@ -911,6 +973,10 @@ export async function updateSchoolConfig(
         ...(input.useAchievementTieBreaker !== undefined
           ? { useAchievementTieBreaker: input.useAchievementTieBreaker }
           : {}),
+        ...(input.quotaMode !== undefined ? { quotaMode: input.quotaMode } : {}),
+        ...(input.activeSemesters !== undefined
+          ? { activeSemesters: input.activeSemesters }
+          : {}),
       },
     });
 
@@ -945,7 +1011,10 @@ export async function createStudent(
     const created = await prisma.student.create({
       data: {
         nisn: cleanNisn,
+        nis: input.nis?.trim() || null,
         name: cleanName,
+        parentName: input.parentName?.trim() || null,
+        className: input.className?.trim() || null,
         major: cleanMajor,
         hasValidNisn: input.hasValidNisn,
         hasTkaScore: input.hasTkaScore,
@@ -1008,7 +1077,10 @@ export async function createStudent(
       store.students.push({
         id: newStudentId,
         nisn: cleanNisn,
+        nis: input.nis?.trim() || null,
         name: cleanName,
+        parentName: input.parentName?.trim() || null,
+        className: input.className?.trim() || null,
         major: cleanMajor,
         hasValidNisn: input.hasValidNisn,
         hasTkaScore: input.hasTkaScore,
@@ -1074,7 +1146,14 @@ export async function updateStudent(
         where: { id: studentId },
         data: {
           ...(input.nisn !== undefined ? { nisn: input.nisn.trim() } : {}),
+          ...(input.nis !== undefined ? { nis: input.nis?.trim() || null } : {}),
           ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+          ...(input.parentName !== undefined
+            ? { parentName: input.parentName?.trim() || null }
+            : {}),
+          ...(input.className !== undefined
+            ? { className: input.className?.trim() || null }
+            : {}),
           ...(input.major !== undefined ? { major: input.major.trim() } : {}),
           ...(input.hasValidNisn !== undefined
             ? { hasValidNisn: input.hasValidNisn }
@@ -1118,6 +1197,13 @@ export async function updateStudent(
         student.nisn = trimmed;
       }
       if (input.name !== undefined) student.name = input.name.trim();
+      if (input.nis !== undefined) student.nis = input.nis?.trim() || null;
+      if (input.parentName !== undefined) {
+        student.parentName = input.parentName?.trim() || null;
+      }
+      if (input.className !== undefined) {
+        student.className = input.className?.trim() || null;
+      }
       if (input.major !== undefined) student.major = input.major.trim();
       if (input.hasValidNisn !== undefined) {
         student.hasValidNisn = input.hasValidNisn;
@@ -1455,7 +1541,10 @@ export async function importParsedCsvStudents(
           store.students.push({
             id: newId,
             nisn: item.nisn,
+            nis: null,
             name: item.name,
+            parentName: null,
+            className: null,
             major: item.major,
             hasValidNisn: item.hasValidNisn,
             hasTkaScore: item.hasTkaScore,
@@ -2220,6 +2309,489 @@ export async function updateStudentUniversityChoices(
       student.universityChoice2Name = choice2Name;
       student.universityChoice2Program = choice2Program;
       return buildMemoryDashboard();
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function importStudentsFromExcel(
+  rows: ParsedStudentExcelRow[],
+  options?: { replaceExisting?: boolean }
+): Promise<{
+  importedCount: number;
+  updatedCount: number;
+  dashboard: DashboardPayload;
+}> {
+  const replaceExisting = options?.replaceExisting ?? false;
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    const studentPasswordHash = hashPassword(DEFAULT_STUDENT_PASSWORD);
+
+    if (replaceExisting) {
+      await prisma.user.deleteMany({ where: { role: "SISWA" } });
+      await prisma.student.deleteMany({ where: { schoolId: school.id } });
+    }
+
+    const existingStudents = await prisma.student.findMany({
+      where: { schoolId: school.id },
+      select: { id: true, nisn: true },
+    });
+    const existingByNisn = new Map(
+      existingStudents.map((s) => [s.nisn, s.id])
+    );
+
+    const toCreate: ParsedStudentExcelRow[] = [];
+    const toUpdate: { id: string; row: ParsedStudentExcelRow }[] = [];
+
+    for (const row of rows) {
+      const existingId = existingByNisn.get(row.nisn);
+      if (existingId) {
+        toUpdate.push({ id: existingId, row });
+      } else {
+        toCreate.push(row);
+      }
+    }
+
+    // Bulk create new students in chunks of 500
+    for (let i = 0; i < toCreate.length; i += 500) {
+      const chunk = toCreate.slice(i, i + 500);
+      await prisma.student.createMany({
+        data: chunk.map((r) => ({
+          nisn: r.nisn,
+          nis: r.nis,
+          name: r.name,
+          parentName: r.parentName,
+          className: r.className,
+          major: r.major,
+          hasValidNisn: r.hasValidNisn,
+          hasTkaScore: true,
+          schoolId: school.id,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    // Bulk update existing students in chunks of 50
+    for (let i = 0; i < toUpdate.length; i += 50) {
+      const chunk = toUpdate.slice(i, i + 50);
+      await prisma.$transaction(
+        chunk.map(({ id, row }) =>
+          prisma.student.update({
+            where: { id },
+            data: {
+              nis: row.nis,
+              name: row.name,
+              parentName: row.parentName,
+              ...(row.className ? { className: row.className } : {}),
+              major: row.major,
+              hasValidNisn: row.hasValidNisn,
+            },
+          })
+        )
+      );
+    }
+
+    // Bulk create missing SISWA user accounts for newly created students
+    if (toCreate.length > 0) {
+      const createdStudents = await prisma.student.findMany({
+        where: {
+          schoolId: school.id,
+          nisn: { in: toCreate.map((r) => r.nisn) },
+        },
+        select: { id: true, nisn: true, name: true },
+      });
+
+      for (let i = 0; i < createdStudents.length; i += 500) {
+        const chunk = createdStudents.slice(i, i + 500);
+        await prisma.user.createMany({
+          data: chunk.map((s) => ({
+            username: s.nisn,
+            passwordHash: studentPasswordHash,
+            name: s.name,
+            role: "SISWA" as const,
+            isActive: true,
+            studentId: s.id,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
+    const totalCount = await prisma.student.count({
+      where: { schoolId: school.id },
+    });
+    if (replaceExisting || totalCount > school.totalGrade12) {
+      await prisma.schoolConfig.update({
+        where: { id: school.id },
+        data: { totalGrade12: totalCount },
+      });
+    }
+
+    const dashboard = await recalculateAndSyncSchool(school.id);
+    return {
+      importedCount: toCreate.length,
+      updatedCount: toUpdate.length,
+      dashboard,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const studentPasswordHash = hashPassword(DEFAULT_STUDENT_PASSWORD);
+      const nowIso = new Date().toISOString();
+
+      if (replaceExisting) {
+        store.students = [];
+        store.correctionRequests = [];
+        store.users = store.users.filter((u) => u.role !== "SISWA");
+      }
+
+      let importedCount = 0;
+      let updatedCount = 0;
+
+      for (const row of rows) {
+        const existing = store.students.find((s) => s.nisn === row.nisn);
+        if (existing) {
+          updatedCount += 1;
+          existing.nis = row.nis ?? existing.nis;
+          existing.name = row.name;
+          existing.parentName = row.parentName ?? existing.parentName;
+          if (row.className) existing.className = row.className;
+          existing.major = row.major;
+          existing.hasValidNisn = row.hasValidNisn;
+        } else {
+          importedCount += 1;
+          const newId = createId("mem_student");
+          store.students.push({
+            id: newId,
+            nisn: row.nisn,
+            nis: row.nis,
+            name: row.name,
+            parentName: row.parentName,
+            className: row.className,
+            major: row.major,
+            hasValidNisn: row.hasValidNisn,
+            hasTkaScore: true,
+            eligibilityDecision: "PENDING",
+            decisionReason: null,
+            decisionUpdatedAt: null,
+            decisionUpdatedBy: null,
+            universityChoice1Id: null,
+            universityChoice1Name: null,
+            universityChoice1Program: null,
+            universityChoice2Id: null,
+            universityChoice2Name: null,
+            universityChoice2Program: null,
+            subjectGrades: [],
+            achievements: [],
+          });
+          if (!store.users.some((u) => u.username === row.nisn)) {
+            store.users.push({
+              id: createId("mem_user"),
+              username: row.nisn,
+              passwordHash: studentPasswordHash,
+              name: row.name,
+              role: "SISWA",
+              isActive: true,
+              studentId: newId,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            });
+          }
+        }
+      }
+
+      if (replaceExisting || store.students.length > store.school.totalGrade12) {
+        store.school.totalGrade12 = store.students.length;
+      }
+
+      return {
+        importedCount,
+        updatedCount,
+        dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function importLedgerFromExcel(
+  parsedStudents: ParsedLedgerStudent[],
+  options?: { replaceExisting?: boolean; activeSemesters?: 4 | 5 }
+): Promise<{
+  importedCount: number;
+  updatedCount: number;
+  gradesImportedCount: number;
+  dashboard: DashboardPayload;
+}> {
+  const replaceExisting = options?.replaceExisting ?? false;
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    const studentPasswordHash = hashPassword(DEFAULT_STUDENT_PASSWORD);
+
+    if (replaceExisting) {
+      await prisma.user.deleteMany({ where: { role: "SISWA" } });
+      await prisma.student.deleteMany({ where: { schoolId: school.id } });
+    }
+
+    const existingStudents = await prisma.student.findMany({
+      where: { schoolId: school.id },
+      select: { id: true, nisn: true },
+    });
+    const existingByNisn = new Map(
+      existingStudents.map((s) => [s.nisn, s.id])
+    );
+
+    const toCreate: ParsedLedgerStudent[] = [];
+    const toUpdate: { id: string; item: ParsedLedgerStudent }[] = [];
+
+    for (const item of parsedStudents) {
+      const existingId = existingByNisn.get(item.nisn);
+      if (existingId) {
+        toUpdate.push({ id: existingId, item });
+      } else {
+        toCreate.push(item);
+      }
+    }
+
+    // 1. Bulk create missing students
+    for (let i = 0; i < toCreate.length; i += 500) {
+      const chunk = toCreate.slice(i, i + 500);
+      await prisma.student.createMany({
+        data: chunk.map((s) => ({
+          nisn: s.nisn,
+          nis: s.nis,
+          name: s.name,
+          className: s.className,
+          major: s.major,
+          hasValidNisn: s.hasValidNisn,
+          hasTkaScore: true,
+          schoolId: school.id,
+        })),
+        skipDuplicates: true,
+      });
+    }
+
+    // 2. Bulk update metadata of existing students in chunks of 50
+    for (let i = 0; i < toUpdate.length; i += 50) {
+      const chunk = toUpdate.slice(i, i + 50);
+      await prisma.$transaction(
+        chunk.map(({ id, item }) =>
+          prisma.student.update({
+            where: { id },
+            data: {
+              name: item.name,
+              ...(item.nis ? { nis: item.nis } : {}),
+              ...(item.className ? { className: item.className } : {}),
+              major: item.major,
+              hasValidNisn: item.hasValidNisn,
+            },
+          })
+        )
+      );
+    }
+
+    // 3. Resolve all student IDs in a single query
+    const allNisns = parsedStudents.map((s) => s.nisn);
+    const resolvedStudents = await prisma.student.findMany({
+      where: { schoolId: school.id, nisn: { in: allNisns } },
+      select: { id: true, nisn: true, name: true },
+    });
+    const idByNisn = new Map(resolvedStudents.map((s) => [s.nisn, s.id]));
+
+    // 4. Bulk create missing SISWA user accounts for newly created students
+    if (toCreate.length > 0) {
+      const newNisnSet = new Set(toCreate.map((s) => s.nisn));
+      const newStudentsForUsers = resolvedStudents.filter((s) =>
+        newNisnSet.has(s.nisn)
+      );
+      for (let i = 0; i < newStudentsForUsers.length; i += 500) {
+        const chunk = newStudentsForUsers.slice(i, i + 500);
+        await prisma.user.createMany({
+          data: chunk.map((s) => ({
+            username: s.nisn,
+            passwordHash: studentPasswordHash,
+            name: s.name,
+            role: "SISWA" as const,
+            isActive: true,
+            studentId: s.id,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
+    // 5. Collect affected semesters & flatten all grades for bulk insert
+    const affectedSemesters = new Set<number>();
+    const affectedStudentIds: string[] = [];
+    const allGradeRows: {
+      studentId: string;
+      semester: number;
+      subjectName: string;
+      score: number;
+    }[] = [];
+
+    for (const item of parsedStudents) {
+      const studentId = idByNisn.get(item.nisn);
+      if (!studentId) continue;
+      affectedStudentIds.push(studentId);
+      for (const g of item.subjectGrades) {
+        affectedSemesters.add(g.semester);
+        allGradeRows.push({
+          studentId,
+          semester: g.semester,
+          subjectName: g.subjectName,
+          score: g.score,
+        });
+      }
+    }
+
+    // Delete existing grades only for affected students & semesters (if not already wiped)
+    if (!replaceExisting && affectedStudentIds.length > 0 && affectedSemesters.size > 0) {
+      const semList = Array.from(affectedSemesters);
+      for (let i = 0; i < affectedStudentIds.length; i += 200) {
+        const idChunk = affectedStudentIds.slice(i, i + 200);
+        await prisma.subjectGrade.deleteMany({
+          where: {
+            studentId: { in: idChunk },
+            semester: { in: semList },
+          },
+        });
+      }
+    }
+
+    // Bulk insert all ~20,000 grades in chunks of 1,000
+    for (let i = 0; i < allGradeRows.length; i += 1000) {
+      const chunk = allGradeRows.slice(i, i + 1000);
+      await prisma.subjectGrade.createMany({
+        data: chunk,
+        skipDuplicates: true,
+      });
+    }
+
+    // 6. Update school totalGrade12 and optional activeSemesters
+    const totalCount = await prisma.student.count({
+      where: { schoolId: school.id },
+    });
+    const schoolUpdateData: { totalGrade12?: number; activeSemesters?: number } =
+      {};
+    if (replaceExisting || totalCount > school.totalGrade12) {
+      schoolUpdateData.totalGrade12 = totalCount;
+    }
+    if (options?.activeSemesters === 4 || options?.activeSemesters === 5) {
+      schoolUpdateData.activeSemesters = options.activeSemesters;
+    }
+    if (Object.keys(schoolUpdateData).length > 0) {
+      await prisma.schoolConfig.update({
+        where: { id: school.id },
+        data: schoolUpdateData,
+      });
+    }
+
+    const dashboard = await recalculateAndSyncSchool(school.id);
+    return {
+      importedCount: toCreate.length,
+      updatedCount: toUpdate.length,
+      gradesImportedCount: allGradeRows.length,
+      dashboard,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const studentPasswordHash = hashPassword(DEFAULT_STUDENT_PASSWORD);
+      const nowIso = new Date().toISOString();
+
+      if (replaceExisting) {
+        store.students = [];
+        store.correctionRequests = [];
+        store.users = store.users.filter((u) => u.role !== "SISWA");
+      }
+
+      let importedCount = 0;
+      let updatedCount = 0;
+      let gradesImportedCount = 0;
+
+      for (const item of parsedStudents) {
+        const existing = store.students.find((s) => s.nisn === item.nisn);
+        if (!existing) {
+          importedCount += 1;
+          const newId = createId("mem_student");
+          gradesImportedCount += item.subjectGrades.length;
+          store.students.push({
+            id: newId,
+            nisn: item.nisn,
+            nis: item.nis,
+            name: item.name,
+            parentName: null,
+            className: item.className,
+            major: item.major,
+            hasValidNisn: item.hasValidNisn,
+            hasTkaScore: true,
+            eligibilityDecision: "PENDING",
+            decisionReason: null,
+            decisionUpdatedAt: null,
+            decisionUpdatedBy: null,
+            universityChoice1Id: null,
+            universityChoice1Name: null,
+            universityChoice1Program: null,
+            universityChoice2Id: null,
+            universityChoice2Name: null,
+            universityChoice2Program: null,
+            subjectGrades: item.subjectGrades.map((g) => ({
+              id: createId("mem_grade"),
+              ...g,
+            })),
+            achievements: [],
+          });
+          if (!store.users.some((u) => u.username === item.nisn)) {
+            store.users.push({
+              id: createId("mem_user"),
+              username: item.nisn,
+              passwordHash: studentPasswordHash,
+              name: item.name,
+              role: "SISWA",
+              isActive: true,
+              studentId: newId,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            });
+          }
+        } else {
+          updatedCount += 1;
+          existing.name = item.name;
+          if (item.nis) existing.nis = item.nis;
+          if (item.className) existing.className = item.className;
+          existing.major = item.major;
+          existing.hasValidNisn = item.hasValidNisn;
+
+          const importedSems = new Set(item.subjectGrades.map((g) => g.semester));
+          existing.subjectGrades = existing.subjectGrades.filter(
+            (g) => !importedSems.has(g.semester)
+          );
+          for (const g of item.subjectGrades) {
+            gradesImportedCount += 1;
+            existing.subjectGrades.push({
+              id: createId("mem_grade"),
+              ...g,
+            });
+          }
+        }
+      }
+
+      if (replaceExisting || store.students.length > store.school.totalGrade12) {
+        store.school.totalGrade12 = store.students.length;
+      }
+      if (options?.activeSemesters === 4 || options?.activeSemesters === 5) {
+        store.school.activeSemesters = options.activeSemesters;
+      }
+
+      return {
+        importedCount,
+        updatedCount,
+        gradesImportedCount,
+        dashboard: buildMemoryDashboard(),
+      };
     }
     handlePrismaKnownError(error);
   }

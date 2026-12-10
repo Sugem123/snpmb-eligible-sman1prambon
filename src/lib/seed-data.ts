@@ -2,6 +2,7 @@ import type {
   Accreditation,
   AchievementInput,
   EligibilityDecision,
+  QuotaMode,
   SubjectGradeInput,
 } from "./eligibility";
 import type { UserRole } from "./auth";
@@ -17,12 +18,17 @@ export interface SeedSchoolData {
   totalGrade12: number;
   academicYear: string;
   useAchievementTieBreaker: boolean;
+  quotaMode: QuotaMode;
+  activeSemesters: 4 | 5;
 }
 
 export interface SeedStudentData {
   nisn: string;
+  nis?: string | null;
   name: string;
-  major: "MIPA" | "IPS";
+  parentName?: string | null;
+  className?: string | null;
+  major: string;
   hasValidNisn: boolean;
   hasTkaScore: boolean;
   eligibilityDecision?: EligibilityDecision;
@@ -75,13 +81,15 @@ export const DEFAULT_STAFF_USERS_SEED: SeedStaffUserData[] = [
 ];
 
 export const DEFAULT_SCHOOL_SEED: SeedSchoolData = {
-  npsn: "20102561",
-  name: "SMA Negeri 1 Nusantara",
+  npsn: "20538326",
+  name: "SMA Negeri 1 Prambon Nganjuk",
   accreditation: "A",
-  usesERapor: true,
+  usesERapor: false,
   totalGrade12: 18,
   academicYear: "2025/2026",
   useAchievementTieBreaker: true,
+  quotaMode: "PER_MAJOR",
+  activeSemesters: 5,
 };
 
 const CORE_SUBJECTS = [
@@ -143,11 +151,14 @@ function buildUniversityChoices(
 }
 
 export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
-  // 1. Peringkat 1 - Eligible (Sudah Terima)
+  // 1. Peminatan 1 - Eligible (Sudah Terima)
   {
     nisn: "0071234501",
+    nis: "12401",
     name: "Alya Kirana Putri",
-    major: "MIPA",
+    parentName: "Budi Santoso",
+    className: "XII 1",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: true,
     eligibilityDecision: "ACCEPTED",
@@ -160,11 +171,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 Karya Ilmiah Remaja", level: "Provinsi", points: 20 },
     ],
   },
-  // 2. Peringkat 2 - Eligible (Sudah Terima)
+  // 2. Peminatan 1 - Eligible (Sudah Terima)
   {
     nisn: "0071234502",
+    nis: "12402",
     name: "Bagas Mahendra Kusuma",
-    major: "MIPA",
+    parentName: "Hendra Kusuma",
+    className: "XII 2",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: true,
     eligibilityDecision: "ACCEPTED",
@@ -177,11 +191,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 2 Debat Bahasa Inggris", level: "Provinsi", points: 15 },
     ],
   },
-  // 3. Peringkat 3 - Eligible (Exact tie 92.00 with #4, menang tie-breaker prestasi top 3 = 55)
+  // 3. Peminatan 3 - Eligible (Exact tie 92.00 with #4, menang tie-breaker prestasi top 3 = 55)
   {
     nisn: "0071234503",
+    nis: "12403",
     name: "Citra Dewi Lestari",
-    major: "IPS",
+    parentName: "Slamet Widodo",
+    className: "XII 7",
+    major: "Peminatan 3",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UI", "Ilmu Ekonomi", "UGM", "Akuntansi"),
@@ -193,11 +210,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 Cerdas Cermat", level: "Kabupaten", points: 8 },
     ],
   },
-  // 4. Peringkat 4 - Eligible (Exact tie 92.00 with #3, poin prestasi = 30)
+  // 4. Peminatan 1 - Eligible (Exact tie 92.00 with #3, poin prestasi = 30)
   {
     nisn: "0071234504",
+    nis: "12404",
     name: "Daffa Ramadhan Pratama",
-    major: "MIPA",
+    parentName: "Agus Pratama",
+    className: "XII 3",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("ITS", "Teknik Informatika", "UNDIP", "Teknik Sipil"),
@@ -207,11 +227,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 Robotika Pelajar", level: "Kabupaten", points: 12 },
     ],
   },
-  // 5. Peringkat 5 - Eligible
+  // 5. Peminatan 2 - Eligible
   {
     nisn: "0071234505",
+    nis: "12405",
     name: "Eka Rahmawati Salsabila",
-    major: "MIPA",
+    parentName: "Sutrisno",
+    className: "XII 4",
+    major: "Peminatan 2",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UGM", "Farmasi", "UNAIR", "Farmasi"),
@@ -220,11 +243,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 OSN Biologi", level: "Provinsi", points: 20 },
     ],
   },
-  // 6. Peringkat 6 - Eligible
+  // 6. Peminatan 3 - Eligible
   {
     nisn: "0071234506",
+    nis: "12406",
     name: "Farhan Nugroho Wibowo",
-    major: "IPS",
+    parentName: "Eko Wibowo",
+    className: "XII 8",
+    major: "Peminatan 3",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UNPAD", "Ilmu Hukum", "UNDIP", "Hukum"),
@@ -234,11 +260,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 Jurnalistik Pelajar", level: "Kabupaten", points: 10 },
     ],
   },
-  // 7. Peringkat 7 - Eligible
+  // 7. Peminatan 2 - Eligible
   {
     nisn: "0071234507",
+    nis: "12407",
     name: "Gita Savitri Handayani",
-    major: "MIPA",
+    parentName: "Bambang Handoyo",
+    className: "XII 5",
+    major: "Peminatan 2",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("IPB", "Statistika dan Sains Data", "UB", "Statistika"),
@@ -247,11 +276,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 1 Lomba Penelitian Remaja", level: "Kabupaten", points: 12 },
     ],
   },
-  // 8. Peringkat 8 - Eligible (Exact tie 89.00 & 15 pts with #9, menang tren +4.00 vs +2.00)
+  // 8. Peminatan 2 - Eligible (Exact tie 89.00 & 15 pts with #9, menang tren +4.00 vs +2.00)
   {
     nisn: "0071234508",
+    nis: "12408",
     name: "Hafidz Akbar Maulana",
-    major: "MIPA",
+    parentName: "Ahmad Maulana",
+    className: "XII 6",
+    major: "Peminatan 2",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("ITS", "Sistem Informasi", "UB", "Teknik Informatika"),
@@ -260,11 +292,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 2 OSN Informatika", level: "Provinsi", points: 15 },
     ],
   },
-  // 9. Peringkat 9 - Eligible (Cutoff kursi terakhir, 89.00 & 15 pts, tren +2.00)
+  // 9. Peminatan 4 - Eligible
   {
     nisn: "0071234509",
+    nis: "12409",
     name: "Intan Permata Sari",
-    major: "IPS",
+    parentName: "Darmawan",
+    className: "XII 9",
+    major: "Peminatan 4",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UNPAD", "Manajemen", "UPI", "Manajemen"),
@@ -273,11 +308,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 2 Festival Seni Tari", level: "Provinsi", points: 15 },
     ],
   },
-  // 10. Peringkat 10 - Cadangan (NOT_ELIGIBLE)
+  // 10. Peminatan 1 - Cadangan
   {
     nisn: "0071234510",
+    nis: "12410",
     name: "Joko Santoso Putra",
-    major: "MIPA",
+    parentName: "Suparman",
+    className: "XII 1",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UNDIP", "Teknik Mesin", "UNNES", "Teknik Mesin"),
@@ -286,11 +324,14 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 3 OSN Matematika", level: "Kabupaten", points: 10 },
     ],
   },
-  // 11. Peringkat 11 - Cadangan (NOT_ELIGIBLE)
+  // 11. Peminatan 4 - Eligible / Cadangan
   {
     nisn: "0071234511",
+    nis: "12411",
     name: "Kayla Azzahra Putri",
-    major: "IPS",
+    parentName: "Suryanto",
+    className: "XII 10",
+    major: "Peminatan 4",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UNAIR", "Ilmu Komunikasi", "UNJ", "Ilmu Komunikasi"),
@@ -299,22 +340,28 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 2 Lomba Pidato", level: "Kabupaten", points: 8 },
     ],
   },
-  // 12. Peringkat 12 - Cadangan (NOT_ELIGIBLE)
+  // 12. Peminatan 2 - Cadangan
   {
     nisn: "0071234512",
+    nis: "12412",
     name: "Lutfi Hakim Firmansyah",
-    major: "MIPA",
+    parentName: "Firmansyah",
+    className: "XII 4",
+    major: "Peminatan 2",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UB", "Teknik Sipil", "UNHAS", "Teknik Sipil"),
     subjectGrades: buildSubjectGrades("MIPA", [85, 86, 86.5, 87, 88]),
     achievements: [],
   },
-  // 13. Peringkat 13 - Cadangan (NOT_ELIGIBLE)
+  // 13. Peminatan 3 - Cadangan
   {
     nisn: "0071234513",
+    nis: "12413",
     name: "Mutiara Nabila Khairunnisa",
-    major: "IPS",
+    parentName: "M. Khairul",
+    className: "XII 7",
+    major: "Peminatan 3",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UPI", "Psikologi", "UNJ", "Psikologi"),
@@ -323,22 +370,28 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
       { title: "Juara 3 Lomba Karya Tulis", level: "Kabupaten", points: 6 },
     ],
   },
-  // 14. Peringkat 14 - Cadangan (NOT_ELIGIBLE)
+  // 14. Peminatan 1 - Cadangan
   {
     nisn: "0071234514",
+    nis: "12414",
     name: "Naufal Rizky Ramadhan",
-    major: "MIPA",
+    parentName: "Wahyu Hidayat",
+    className: "XII 2",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("IPB", "Agronomi dan Hortikultura", null, null),
     subjectGrades: buildSubjectGrades("MIPA", [83, 84, 85, 85.5, 86.5]),
     achievements: [],
   },
-  // 15. Peringkat 15 - Cadangan (NOT_ELIGIBLE)
+  // 15. Peminatan 4 - Cadangan
   {
     nisn: "0071234515",
+    nis: "12415",
     name: "Olivia Prameswari Dewi",
-    major: "IPS",
+    parentName: "Sugiarto",
+    className: "XII 9",
+    major: "Peminatan 4",
     hasValidNisn: true,
     hasTkaScore: true,
     ...buildUniversityChoices("UNHAS", "Akuntansi", null, null),
@@ -348,8 +401,11 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
   // 16. Perlu Verifikasi (INCOMPLETE_DATA) - Nilai TKA belum ada
   {
     nisn: "0071234516",
+    nis: "12416",
     name: "Pandu Wijaya Kusuma",
-    major: "MIPA",
+    parentName: "Joko Wijaya",
+    className: "XII 3",
+    major: "Peminatan 1",
     hasValidNisn: true,
     hasTkaScore: false,
     subjectGrades: buildSubjectGrades("MIPA", [91, 91.5, 92, 92.5, 93]),
@@ -360,8 +416,11 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
   // 17. Perlu Verifikasi (INCOMPLETE_DATA) - Nilai Semester 5 belum diinput
   {
     nisn: "0071234517",
+    nis: "12417",
     name: "Qori Aulia Rahman",
-    major: "IPS",
+    parentName: "Abdul Rahman",
+    className: "XII 8",
+    major: "Peminatan 3",
     hasValidNisn: true,
     hasTkaScore: true,
     subjectGrades: buildSubjectGrades("IPS", [88, 89, 90, 91, null]),
@@ -372,8 +431,11 @@ export const DEFAULT_STUDENTS_SEED: SeedStudentData[] = [
   // 18. Perlu Verifikasi (INCOMPLETE_DATA) - NISN tidak valid (kurang dari 8 digit)
   {
     nisn: "007912",
+    nis: "12418",
     name: "Reza Mahendra Saputra",
-    major: "MIPA",
+    parentName: "Taufik Saputra",
+    className: "XII 10",
+    major: "Peminatan 4",
     hasValidNisn: false,
     hasTkaScore: true,
     subjectGrades: buildSubjectGrades("MIPA", [87, 88, 89, 90, 91]),

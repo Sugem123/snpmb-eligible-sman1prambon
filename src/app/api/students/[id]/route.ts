@@ -12,12 +12,15 @@ const achievementSchema = z.object({
 
 const patchStudentSchema = z.object({
   nisn: z.string().trim().min(4, "NISN minimal 4 karakter.").max(20).optional(),
+  nis: z.string().trim().max(30).nullable().optional(),
   name: z
     .string()
     .trim()
     .min(2, "Nama siswa minimal 2 karakter.")
     .max(120)
     .optional(),
+  parentName: z.string().trim().max(120).nullable().optional(),
+  className: z.string().trim().max(30).nullable().optional(),
   major: z.string().trim().min(1, "Peminatan wajib diisi.").optional(),
   hasValidNisn: z.boolean().optional(),
   hasTkaScore: z.boolean().optional(),

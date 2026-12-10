@@ -20,13 +20,20 @@ import {
   YAxis,
 } from "recharts";
 import type { DashboardStudentDto, SchoolConfigDto } from "@/lib/db-service";
-import type { EligibilitySummary, SchoolQuotaResult } from "@/lib/eligibility";
+import type {
+  EligibilitySummary,
+  MajorQuotaBreakdown,
+  QuotaMode,
+  SchoolQuotaResult,
+} from "@/lib/eligibility";
 
 interface KpiAndChartSectionProps {
   school: SchoolConfigDto;
   quota: SchoolQuotaResult;
   cutoffScore: number | null;
   summary: EligibilitySummary;
+  majorBreakdown: MajorQuotaBreakdown[];
+  quotaMode: QuotaMode;
   students: DashboardStudentDto[];
 }
 
@@ -133,6 +140,8 @@ export default function KpiAndChartSection({
   quota,
   cutoffScore,
   summary,
+  majorBreakdown,
+  quotaMode,
   students,
 }: KpiAndChartSectionProps) {
   const fillPercent =
@@ -316,6 +325,94 @@ export default function KpiAndChartSection({
           </p>
         </div>
       </div>
+
+      {/* Rekap Kuota per Kelompok Peminatan */}
+      {majorBreakdown.length > 0 && (
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold tracking-tight text-slate-900">
+                Rekap Kuota per Kelompok Peminatan
+              </h3>
+              <p className="text-xs text-slate-500">
+                {quotaMode === "PER_MAJOR"
+                  ? `Mode Per Peminatan Aktif: tiap kelompok dihitung ${quota.totalPercent}% lalu digabung menjadi Eligible Sekolah (${school.activeSemesters} Semester aktif).`
+                  : `Mode Gabungan Sekolah Aktif: kuota dihitung secara menyeluruh (${school.activeSemesters} Semester aktif).`}
+              </p>
+            </div>
+            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+              {majorBreakdown.length} Kelompok
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {majorBreakdown.map((grp) => {
+              const pct =
+                grp.quotaSeats > 0
+                  ? Math.min(
+                      100,
+                      Math.round((grp.eligibleCount / grp.quotaSeats) * 100)
+                    )
+                  : 0;
+              return (
+                <div
+                  key={grp.major}
+                  className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 transition hover:border-indigo-200 hover:bg-white"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs font-extrabold text-slate-900">
+                      {grp.major}
+                    </span>
+                    <span className="shrink-0 rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-slate-600 ring-1 ring-slate-200">
+                      {grp.totalStudents} siswa
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 flex items-baseline justify-between">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-mono text-xl font-extrabold tabular-nums text-emerald-700">
+                        {grp.eligibleCount}
+                      </span>
+                      <span className="font-mono text-xs font-semibold tabular-nums text-slate-400">
+                        / {grp.quotaSeats} kursi
+                      </span>
+                    </div>
+                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-emerald-700">
+                      Cutoff:{" "}
+                      {grp.cutoffScore !== null
+                        ? grp.cutoffScore.toFixed(2)
+                        : "—"}
+                    </span>
+                  </div>
+
+                  <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-between text-[10px] font-medium text-slate-500">
+                    <span>Valid: {grp.validCount}</span>
+                    <div className="flex items-center gap-2">
+                      {grp.declinedCount > 0 && (
+                        <span className="font-semibold text-rose-600">
+                          Tolak: {grp.declinedCount}
+                        </span>
+                      )}
+                      {grp.incompleteCount > 0 && (
+                        <span className="font-semibold text-amber-600">
+                          Verif: {grp.incompleteCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Distribution BarChart */}
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft sm:p-6">

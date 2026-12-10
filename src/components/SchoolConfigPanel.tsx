@@ -12,7 +12,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { SchoolConfigDto, UpdateSchoolInput } from "@/lib/db-service";
-import { calculateSchoolQuota, type Accreditation } from "@/lib/eligibility";
+import {
+  calculateSchoolQuota,
+  type Accreditation,
+  type QuotaMode,
+} from "@/lib/eligibility";
 
 interface SchoolConfigPanelProps {
   school: SchoolConfigDto;
@@ -37,6 +41,10 @@ export default function SchoolConfigPanel({
   const [useAchievementTieBreaker, setUseAchievementTieBreaker] = useState(
     school.useAchievementTieBreaker
   );
+  const [quotaMode, setQuotaMode] = useState<QuotaMode>(school.quotaMode);
+  const [activeSemesters, setActiveSemesters] = useState<4 | 5>(
+    school.activeSemesters
+  );
 
   useEffect(() => {
     setName(school.name);
@@ -46,6 +54,8 @@ export default function SchoolConfigPanel({
     setAccreditation(school.accreditation);
     setUsesERapor(school.usesERapor);
     setUseAchievementTieBreaker(school.useAchievementTieBreaker);
+    setQuotaMode(school.quotaMode);
+    setActiveSemesters(school.activeSemesters);
   }, [school]);
 
   const parsedTotal = useMemo(() => {
@@ -70,7 +80,9 @@ export default function SchoolConfigPanel({
     parsedTotal !== school.totalGrade12 ||
     accreditation !== school.accreditation ||
     usesERapor !== school.usesERapor ||
-    useAchievementTieBreaker !== school.useAchievementTieBreaker;
+    useAchievementTieBreaker !== school.useAchievementTieBreaker ||
+    quotaMode !== school.quotaMode ||
+    activeSemesters !== school.activeSemesters;
 
   const isValid =
     name.trim().length >= 3 &&
@@ -86,6 +98,8 @@ export default function SchoolConfigPanel({
     setAccreditation(school.accreditation);
     setUsesERapor(school.usesERapor);
     setUseAchievementTieBreaker(school.useAchievementTieBreaker);
+    setQuotaMode(school.quotaMode);
+    setActiveSemesters(school.activeSemesters);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,6 +113,8 @@ export default function SchoolConfigPanel({
       accreditation,
       usesERapor,
       useAchievementTieBreaker,
+      quotaMode,
+      activeSemesters,
     });
   };
 
@@ -260,6 +276,49 @@ export default function SchoolConfigPanel({
                 <option value="A">A — 40%</option>
                 <option value="B">B — 25%</option>
                 <option value="C">C / Lainnya — 5%</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Mode Kuota & Semester Aktif */}
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label
+                htmlFor="school-quota-mode"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Mode Kuota Eligible
+              </label>
+              <select
+                id="school-quota-mode"
+                value={quotaMode}
+                onChange={(e) => setQuotaMode(e.target.value as QuotaMode)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="PER_MAJOR">
+                  Per Kelompok Peminatan (40% tiap Peminatan → Gabung Sekolah)
+                </option>
+                <option value="SCHOOL_WIDE">Gabungan Seluruh Sekolah</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="school-active-semesters"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Semester Aktif Pemeringkatan
+              </label>
+              <select
+                id="school-active-semesters"
+                value={activeSemesters}
+                onChange={(e) =>
+                  setActiveSemesters(Number(e.target.value) === 4 ? 4 : 5)
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-semibold text-slate-900 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value={5}>5 Semester (S1–S5 Resmi SNPMB)</option>
+                <option value={4}>4 Semester (Simulasi S1–S4)</option>
               </select>
             </div>
           </div>

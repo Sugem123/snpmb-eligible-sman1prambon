@@ -35,6 +35,20 @@ const updateSchoolSchema = z.object({
     .max(20, "Tahun ajaran terlalu panjang.")
     .optional(),
   useAchievementTieBreaker: z.boolean().optional(),
+  quotaMode: z
+    .enum(["PER_MAJOR", "SCHOOL_WIDE"], {
+      errorMap: () => ({
+        message: "Mode kuota harus PER_MAJOR atau SCHOOL_WIDE.",
+      }),
+    })
+    .optional(),
+  activeSemesters: z
+    .union([z.literal(4), z.literal(5)], {
+      errorMap: () => ({
+        message: "Jumlah semester aktif harus 4 atau 5.",
+      }),
+    })
+    .optional(),
 });
 
 export async function PUT(req: Request) {

@@ -28,6 +28,8 @@ async function main() {
       totalGrade12: DEFAULT_SCHOOL_SEED.totalGrade12,
       academicYear: DEFAULT_SCHOOL_SEED.academicYear,
       useAchievementTieBreaker: DEFAULT_SCHOOL_SEED.useAchievementTieBreaker,
+      quotaMode: DEFAULT_SCHOOL_SEED.quotaMode,
+      activeSemesters: DEFAULT_SCHOOL_SEED.activeSemesters,
     },
     create: DEFAULT_SCHOOL_SEED,
   });
@@ -72,7 +74,10 @@ async function main() {
     const created = await prisma.student.create({
       data: {
         nisn: s.nisn,
+        nis: s.nis ?? null,
         name: s.name,
+        parentName: s.parentName ?? null,
+        className: s.className ?? null,
         major: s.major,
         hasValidNisn: s.hasValidNisn,
         hasTkaScore: s.hasTkaScore,
@@ -166,6 +171,8 @@ async function main() {
       accreditation: school.accreditation,
       usesERapor: school.usesERapor,
       totalStudents: school.totalGrade12,
+      quotaMode: school.quotaMode === "SCHOOL_WIDE" ? "SCHOOL_WIDE" : "PER_MAJOR",
+      activeSemesters: school.activeSemesters === 4 ? 4 : 5,
     },
     school.useAchievementTieBreaker
   );
@@ -176,6 +183,7 @@ async function main() {
         where: { id: ranked.id },
         data: {
           rank: ranked.rank,
+          groupRank: ranked.groupRank,
           status: ranked.status,
         },
       })

@@ -8,6 +8,8 @@ export type EligibilityStatus =
 
 export type EligibilityDecision = "PENDING" | "ACCEPTED" | "DECLINED";
 
+export type QuotaMode = "PER_MAJOR" | "SCHOOL_WIDE";
+
 export interface SubjectGradeInput {
   id?: string;
   semester: number;
@@ -26,6 +28,8 @@ export interface SchoolQuotaInput {
   accreditation: Accreditation;
   usesERapor: boolean;
   totalStudents: number;
+  quotaMode?: QuotaMode;
+  activeSemesters?: 4 | 5;
 }
 
 export interface SchoolQuotaResult {
@@ -35,10 +39,24 @@ export interface SchoolQuotaResult {
   quotaSeats: number;
 }
 
+export interface MajorQuotaBreakdown {
+  major: string;
+  totalStudents: number;
+  validCount: number;
+  declinedCount: number;
+  incompleteCount: number;
+  quotaSeats: number;
+  eligibleCount: number;
+  cutoffScore: number | null;
+}
+
 export interface StudentRecord {
   id: string;
   nisn: string;
+  nis?: string | null;
   name: string;
+  parentName?: string | null;
+  className?: string | null;
   major: string;
   hasValidNisn: boolean;
   hasTkaScore: boolean;
@@ -52,6 +70,7 @@ export interface RankedStudent extends StudentRecord {
   averageScore: number;
   trendSlope: number;
   rank: number | null;
+  groupRank: number | null;
   status: EligibilityStatus;
   adminIssues: string[];
 }
@@ -84,6 +103,7 @@ export interface EligibilityEvaluationResult {
   ranked: RankedStudent[];
   cutoffScore: number | null;
   summary: EligibilitySummary;
+  majorBreakdown: MajorQuotaBreakdown[];
 }
 
 const ACCREDITATION_PERCENT: Record<Accreditation, number> = {
@@ -106,7 +126,8 @@ export function isValidNisnFormat(nisn: string): boolean {
  * dan rata-rata keseluruhan sesuai aturan pengolahan rapor SNPMB.
  */
 export function aggregateSubjectGrades(
-  grades: SubjectGradeInput[]
+  grades: SubjectGradeInput[],
+  activeSemesters: 4 | 5 = 5
 ): AggregatedGradesResult {
   const buckets: [number[], number[], number[], number[], number[]] = [
     [],
@@ -157,14 +178,15 @@ export function aggregateSubjectGrades(
       : 0,
   ];
 
-  const hasCompleteSemesters = subjectCountBySemester.every((count) => count > 0);
-  const hasAnyGrade = subjectCountBySemester.some((count) => count > 0);
-  const overallAvg = hasAnyGrade
-    ? round2(
-        (semesters[0] + semesters[1] + semesters[2] + semesters[3] + semesters[4]) /
-          5
-      )
-    : 0;
+  const activeCounts = subjectCountBySemester.slice(0, activeSemesters);
+  const hasCompleteSemesters = activeCounts.every((count) => count > 0);
+  const hasAnyGrade = activeCounts.some((count) => count > 0);
+
+  let activeSum = 0;
+  for (let i = 0; i < activeSemesters; i++) {
+    activeSum += semesters[i];
+  }
+  const overallAvg = hasAnyGrade ? round2(activeSum / activeSemesters) : 0;
 
   return {
     semesters,
@@ -212,28 +234,44 @@ export function calculateSchoolQuota(input: SchoolQuotaInput): SchoolQuotaResult
   };
 }
 
+function compareCandidates(
+  a: RankedStudent,
+  b: RankedStudent,
+  useAchievementTieBreaker: boolean
+): number {
+  if (b.averageScore !== a.averageScore) {
+    return b.averageScore - a.averageScore;
+  }
+  if (useAchievementTieBreaker && b.achievementPoints !== a.achievementPoints) {
+    return b.achievementPoints - a.achievementPoints;
+  }
+  if (b.trendSlope !== a.trendSlope) {
+    return b.trendSlope - a.trendSlope;
+  }
+  return a.nisn.localeCompare(b.nisn);
+}
+
 /**
  * Mengevaluasi syarat administrasi, memeringkatkan kandidat aktif dengan tie-breaker SNPMB,
- * mengecualikan siswa yang menolak eligible (DECLINED) agar kursi kuota otomatis bergeser
- * ke peringkat cadangan berikutnya, dan menetapkan status ELIGIBLE / NOT_ELIGIBLE / DECLINED / INCOMPLETE_DATA.
+ * mendukung mode kuota PER_MAJOR (per Peminatan) maupun SCHOOL_WIDE, serta simulasi 4 atau 5 semester.
  */
 export function evaluateEligibility(
   students: StudentRecord[],
   quotaInput: SchoolQuotaInput,
   useAchievementTieBreaker = true
 ): EligibilityEvaluationResult {
-  const quota = calculateSchoolQuota(quotaInput);
+  const baseQuota = calculateSchoolQuota(quotaInput);
+  const quotaMode: QuotaMode = quotaInput.quotaMode ?? "SCHOOL_WIDE";
+  const activeSemesters: 4 | 5 = quotaInput.activeSemesters === 4 ? 4 : 5;
 
-  const activeCandidates: RankedStudent[] = [];
-  const declinedCandidates: RankedStudent[] = [];
-  const invalidCandidates: RankedStudent[] = [];
-
-  for (const student of students) {
-    const decision: EligibilityDecision = student.eligibilityDecision ?? "PENDING";
+  const evaluatedAll: RankedStudent[] = students.map((student) => {
+    const decision: EligibilityDecision =
+      student.eligibilityDecision ?? "PENDING";
     const nisnValid = student.hasValidNisn && isValidNisnFormat(student.nisn);
+    const activeScores = student.semesters.slice(0, activeSemesters);
     const validSemesters =
-      student.semesters.length === 5 &&
-      student.semesters.every((s) => Number.isFinite(s) && s > 0 && s <= 100);
+      activeScores.length === activeSemesters &&
+      activeScores.every((s) => Number.isFinite(s) && s > 0 && s <= 100);
 
     const adminIssues: string[] = [];
     if (!nisnValid) {
@@ -243,69 +281,217 @@ export function evaluateEligibility(
       adminIssues.push("Nilai TKA Kemendikdasmen belum tersedia");
     }
     if (!validSemesters) {
-      adminIssues.push("Nilai rapor Semester 1-5 belum lengkap");
+      adminIssues.push(
+        `Nilai rapor Semester 1-${activeSemesters} belum lengkap`
+      );
     }
 
-    const hasAnySemester = student.semesters.some(
+    const hasAnySemester = activeScores.some(
       (s) => Number.isFinite(s) && s > 0
     );
     const averageScore = hasAnySemester
       ? round2(
-          student.semesters.reduce(
+          activeScores.reduce(
             (acc, val) => acc + (Number.isFinite(val) ? val : 0),
             0
-          ) / 5
+          ) / activeSemesters
         )
       : 0;
-    const trendSlope = round2(
-      (Number.isFinite(student.semesters[4]) ? student.semesters[4] : 0) -
-        (Number.isFinite(student.semesters[0]) ? student.semesters[0] : 0)
-    );
+    const lastSemVal = Number.isFinite(student.semesters[activeSemesters - 1])
+      ? student.semesters[activeSemesters - 1]
+      : 0;
+    const firstSemVal = Number.isFinite(student.semesters[0])
+      ? student.semesters[0]
+      : 0;
+    const trendSlope = round2(lastSemVal - firstSemVal);
 
-    const candidate: RankedStudent = {
+    return {
       ...student,
       eligibilityDecision: decision,
       averageScore,
       trendSlope,
       rank: null,
-      status: "INCOMPLETE_DATA",
+      groupRank: null,
+      status:
+        adminIssues.length > 0
+          ? "INCOMPLETE_DATA"
+          : decision === "DECLINED"
+            ? "DECLINED"
+            : "NOT_ELIGIBLE",
       adminIssues,
     };
+  });
 
-    if (adminIssues.length > 0) {
-      invalidCandidates.push(candidate);
-    } else if (decision === "DECLINED") {
-      declinedCandidates.push({
-        ...candidate,
-        rank: null,
-        status: "DECLINED",
-      });
-    } else {
-      activeCandidates.push(candidate);
+  if (quotaMode === "PER_MAJOR") {
+    const groupsMap = new Map<string, RankedStudent[]>();
+    for (const st of evaluatedAll) {
+      const key = st.major.trim() || "Umum";
+      const list = groupsMap.get(key) ?? [];
+      list.push(st);
+      groupsMap.set(key, list);
     }
+
+    const sortedGroupNames = Array.from(groupsMap.keys()).sort((a, b) =>
+      a.localeCompare(b, "id")
+    );
+
+    const majorBreakdown: MajorQuotaBreakdown[] = [];
+    const allEligible: RankedStudent[] = [];
+    const allNotEligible: RankedStudent[] = [];
+    const allDeclined: RankedStudent[] = [];
+    const allIncomplete: RankedStudent[] = [];
+
+    for (const majorName of sortedGroupNames) {
+      const groupStudents = groupsMap.get(majorName) ?? [];
+      const groupQuotaSeats = Math.ceil(
+        (groupStudents.length * baseQuota.totalPercent) / 100
+      );
+
+      const groupActive = groupStudents
+        .filter((s) => s.adminIssues.length === 0 && s.eligibilityDecision !== "DECLINED")
+        .sort((a, b) => compareCandidates(a, b, useAchievementTieBreaker));
+
+      const groupDeclined = groupStudents
+        .filter((s) => s.adminIssues.length === 0 && s.eligibilityDecision === "DECLINED")
+        .map((s): RankedStudent => ({
+          ...s,
+          rank: null,
+          groupRank: null,
+          status: "DECLINED",
+        }));
+
+      const groupIncomplete = groupStudents
+        .filter((s) => s.adminIssues.length > 0)
+        .map((s): RankedStudent => ({
+          ...s,
+          rank: null,
+          groupRank: null,
+          status: "INCOMPLETE_DATA",
+        }));
+
+      let groupEligibleCount = 0;
+      let groupCutoff: number | null = null;
+
+      groupActive.forEach((student, idx) => {
+        const gRank = idx + 1;
+        const isEligible = gRank <= groupQuotaSeats;
+        const updated: RankedStudent = {
+          ...student,
+          groupRank: gRank,
+          status: isEligible ? "ELIGIBLE" : "NOT_ELIGIBLE",
+        };
+        if (isEligible) {
+          groupEligibleCount += 1;
+          groupCutoff = updated.averageScore;
+          allEligible.push(updated);
+        } else {
+          allNotEligible.push(updated);
+        }
+      });
+
+      allDeclined.push(...groupDeclined);
+      allIncomplete.push(...groupIncomplete);
+
+      majorBreakdown.push({
+        major: majorName,
+        totalStudents: groupStudents.length,
+        validCount: groupActive.length + groupDeclined.length,
+        declinedCount: groupDeclined.length,
+        incompleteCount: groupIncomplete.length,
+        quotaSeats: groupQuotaSeats,
+        eligibleCount: groupEligibleCount,
+        cutoffScore: groupCutoff,
+      });
+    }
+
+    allEligible.sort((a, b) => compareCandidates(a, b, useAchievementTieBreaker));
+    allNotEligible.sort((a, b) =>
+      compareCandidates(a, b, useAchievementTieBreaker)
+    );
+    allDeclined.sort((a, b) => {
+      if (b.averageScore !== a.averageScore) {
+        return b.averageScore - a.averageScore;
+      }
+      return a.nisn.localeCompare(b.nisn);
+    });
+    allIncomplete.sort((a, b) => a.nisn.localeCompare(b.nisn));
+
+    let acceptedCount = 0;
+    let pendingDecisionCount = 0;
+    let lowestEligibleScore: number | null = null;
+
+    const rankedEligible = allEligible.map((s, idx): RankedStudent => {
+      if (s.eligibilityDecision === "ACCEPTED") {
+        acceptedCount += 1;
+      } else {
+        pendingDecisionCount += 1;
+      }
+      if (lowestEligibleScore === null || s.averageScore < lowestEligibleScore) {
+        lowestEligibleScore = s.averageScore;
+      }
+      return { ...s, rank: idx + 1 };
+    });
+
+    const rankedNotEligible = allNotEligible.map(
+      (s, idx): RankedStudent => ({
+        ...s,
+        rank: rankedEligible.length + idx + 1,
+      })
+    );
+
+    const totalGroupQuotaSeats = majorBreakdown.reduce(
+      (sum, g) => sum + g.quotaSeats,
+      0
+    );
+
+    return {
+      quota: {
+        ...baseQuota,
+        quotaSeats: totalGroupQuotaSeats,
+      },
+      ranked: [
+        ...rankedEligible,
+        ...rankedNotEligible,
+        ...allDeclined,
+        ...allIncomplete,
+      ],
+      cutoffScore: lowestEligibleScore,
+      summary: {
+        totalStudents: students.length,
+        validCount:
+          rankedEligible.length + rankedNotEligible.length + allDeclined.length,
+        eligibleCount: rankedEligible.length,
+        notEligibleCount: rankedNotEligible.length,
+        incompleteCount: allIncomplete.length,
+        declinedCount: allDeclined.length,
+        acceptedCount,
+        pendingDecisionCount,
+      },
+      majorBreakdown,
+    };
   }
 
-  activeCandidates.sort((a, b) => {
-    if (b.averageScore !== a.averageScore) {
-      return b.averageScore - a.averageScore;
-    }
-    if (useAchievementTieBreaker && b.achievementPoints !== a.achievementPoints) {
-      return b.achievementPoints - a.achievementPoints;
-    }
-    if (b.trendSlope !== a.trendSlope) {
-      return b.trendSlope - a.trendSlope;
-    }
-    return a.nisn.localeCompare(b.nisn);
-  });
+  // SCHOOL_WIDE mode
+  const activeCandidates = evaluatedAll
+    .filter(
+      (s) => s.adminIssues.length === 0 && s.eligibilityDecision !== "DECLINED"
+    )
+    .sort((a, b) => compareCandidates(a, b, useAchievementTieBreaker));
 
-  declinedCandidates.sort((a, b) => {
-    if (b.averageScore !== a.averageScore) {
-      return b.averageScore - a.averageScore;
-    }
-    return a.nisn.localeCompare(b.nisn);
-  });
+  const declinedCandidates = evaluatedAll
+    .filter(
+      (s) => s.adminIssues.length === 0 && s.eligibilityDecision === "DECLINED"
+    )
+    .sort((a, b) => {
+      if (b.averageScore !== a.averageScore) {
+        return b.averageScore - a.averageScore;
+      }
+      return a.nisn.localeCompare(b.nisn);
+    });
 
-  invalidCandidates.sort((a, b) => a.nisn.localeCompare(b.nisn));
+  const invalidCandidates = evaluatedAll
+    .filter((s) => s.adminIssues.length > 0)
+    .sort((a, b) => a.nisn.localeCompare(b.nisn));
 
   let cutoffScore: number | null = null;
   let eligibleCount = 0;
@@ -315,7 +501,7 @@ export function evaluateEligibility(
 
   const rankedActive = activeCandidates.map((student, index): RankedStudent => {
     const rank = index + 1;
-    const isEligible = rank <= quota.quotaSeats;
+    const isEligible = rank <= baseQuota.quotaSeats;
     if (isEligible) {
       eligibleCount += 1;
       cutoffScore = student.averageScore;
@@ -330,14 +516,45 @@ export function evaluateEligibility(
     return {
       ...student,
       rank,
+      groupRank: null,
       status: isEligible ? "ELIGIBLE" : "NOT_ELIGIBLE",
     };
   });
 
   const ranked = [...rankedActive, ...declinedCandidates, ...invalidCandidates];
 
+  // Informative major breakdown even in SCHOOL_WIDE mode
+  const breakdownMap = new Map<string, RankedStudent[]>();
+  for (const s of ranked) {
+    const key = s.major.trim() || "Umum";
+    const list = breakdownMap.get(key) ?? [];
+    list.push(s);
+    breakdownMap.set(key, list);
+  }
+  const majorBreakdown: MajorQuotaBreakdown[] = Array.from(breakdownMap.keys())
+    .sort((a, b) => a.localeCompare(b, "id"))
+    .map((majorName) => {
+      const list = breakdownMap.get(majorName) ?? [];
+      const eligibles = list.filter((s) => s.status === "ELIGIBLE");
+      const groupCutoff =
+        eligibles.length > 0
+          ? Math.min(...eligibles.map((s) => s.averageScore))
+          : null;
+      return {
+        major: majorName,
+        totalStudents: list.length,
+        validCount: list.filter((s) => s.status !== "INCOMPLETE_DATA").length,
+        declinedCount: list.filter((s) => s.status === "DECLINED").length,
+        incompleteCount: list.filter((s) => s.status === "INCOMPLETE_DATA")
+          .length,
+        quotaSeats: Math.ceil((list.length * baseQuota.totalPercent) / 100),
+        eligibleCount: eligibles.length,
+        cutoffScore: groupCutoff,
+      };
+    });
+
   return {
-    quota,
+    quota: baseQuota,
     ranked,
     cutoffScore,
     summary: {
@@ -350,5 +567,6 @@ export function evaluateEligibility(
       acceptedCount,
       pendingDecisionCount,
     },
+    majorBreakdown,
   };
 }

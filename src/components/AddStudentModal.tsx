@@ -20,7 +20,15 @@ interface AddStudentModalProps {
   ) => Promise<void>;
 }
 
-const MAJOR_OPTIONS = ["MIPA", "IPS", "Bahasa", "Kurikulum Merdeka"];
+const MAJOR_OPTIONS = [
+  "Peminatan 1",
+  "Peminatan 2",
+  "Peminatan 3",
+  "Peminatan 4",
+  "MIPA",
+  "IPS",
+  "Bahasa",
+];
 
 export default function AddStudentModal({
   isSubmitting,
@@ -28,8 +36,11 @@ export default function AddStudentModal({
   onSubmit,
 }: AddStudentModalProps) {
   const [nisn, setNisn] = useState("");
+  const [nis, setNis] = useState("");
   const [name, setName] = useState("");
-  const [major, setMajor] = useState("MIPA");
+  const [className, setClassName] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [major, setMajor] = useState("Peminatan 1");
   const [hasValidNisn, setHasValidNisn] = useState(true);
   const [hasTkaScore, setHasTkaScore] = useState(true);
   const [openEditorAfter, setOpenEditorAfter] = useState(true);
@@ -43,8 +54,11 @@ export default function AddStudentModal({
     await onSubmit(
       {
         nisn: nisn.trim(),
+        nis: nis.trim() || null,
         name: name.trim(),
-        major: major.trim() || "MIPA",
+        className: className.trim() || null,
+        parentName: parentName.trim() || null,
+        major: major.trim() || "Peminatan 1",
         hasValidNisn,
         hasTkaScore,
       },
@@ -146,26 +160,82 @@ export default function AddStudentModal({
             />
           </div>
 
-          {/* Peminatan */}
-          <div>
-            <label
-              htmlFor="add-major"
-              className="mb-1.5 block text-xs font-semibold text-slate-700"
-            >
-              Peminatan / Jurusan
-            </label>
-            <select
-              id="add-major"
-              value={major}
-              onChange={(e) => setMajor(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            >
-              {MAJOR_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+          {/* Peminatan & Kelas */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="add-major"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Kelompok Peminatan
+              </label>
+              <select
+                id="add-major"
+                value={major}
+                onChange={(e) => setMajor(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                {MAJOR_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="add-class"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Kelas (Opsional)
+              </label>
+              <input
+                id="add-class"
+                type="text"
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                placeholder="Contoh: XII 1"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 font-mono text-sm font-medium text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          </div>
+
+          {/* NIS & Orang Tua */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="add-nis"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                NIS (Opsional)
+              </label>
+              <input
+                id="add-nis"
+                type="text"
+                value={nis}
+                onChange={(e) => setNis(e.target.value)}
+                placeholder="Contoh: 12345"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 font-mono text-sm font-medium tabular-nums text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="add-parent"
+                className="mb-1.5 block text-xs font-semibold text-slate-700"
+              >
+                Nama Orang Tua (Opsional)
+              </label>
+              <input
+                id="add-parent"
+                type="text"
+                value={parentName}
+                onChange={(e) => setParentName(e.target.value)}
+                placeholder="Contoh: Budi Santoso"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
           </div>
 
           {/* Admin flags */}

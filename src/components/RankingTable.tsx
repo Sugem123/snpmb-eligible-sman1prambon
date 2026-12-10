@@ -16,12 +16,16 @@ import {
   XCircle,
 } from "lucide-react";
 import type { DashboardStudentDto } from "@/lib/db-service";
-import type { EligibilityStatus } from "@/lib/eligibility";
+import type {
+  EligibilityStatus,
+  MajorQuotaBreakdown,
+} from "@/lib/eligibility";
 
 type FilterTab = "ALL" | EligibilityStatus;
 
 interface RankingTableProps {
   students: DashboardStudentDto[];
+  majorBreakdown: MajorQuotaBreakdown[];
   onEditGrades: (student: DashboardStudentDto) => void;
   onViewTrend: (student: DashboardStudentDto) => void;
   onConfirmDecision: (student: DashboardStudentDto) => void;
@@ -106,6 +110,7 @@ function StatusBadge({ status }: { status: EligibilityStatus }) {
 
 export default function RankingTable({
   students,
+  majorBreakdown,
   onEditGrades,
   onViewTrend,
   onConfirmDecision,
@@ -113,6 +118,18 @@ export default function RankingTable({
 }: RankingTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
+  const [selectedMajor, setSelectedMajor] = useState<string>("ALL");
+
+  const availableMajors = useMemo(() => {
+    const set = new Set<string>();
+    for (const grp of majorBreakdown) {
+      if (grp.major) set.add(grp.major);
+    }
+    for (const s of students) {
+      if (s.major) set.add(s.major);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "id"));
+  }, [majorBreakdown, students]);
 
   const counts = useMemo(() => {
     let eligible = 0;
@@ -140,14 +157,20 @@ export default function RankingTable({
       if (activeTab !== "ALL" && student.status !== activeTab) {
         return false;
       }
+      if (selectedMajor !== "ALL" && student.major !== selectedMajor) {
+        return false;
+      }
       if (!q) return true;
       return (
         student.name.toLowerCase().includes(q) ||
         student.nisn.toLowerCase().includes(q) ||
+        (student.nis ?? "").toLowerCase().includes(q) ||
+        (student.className ?? "").toLowerCase().includes(q) ||
+        (student.parentName ?? "").toLowerCase().includes(q) ||
         student.major.toLowerCase().includes(q)
       );
     });
-  }, [students, searchQuery, activeTab]);
+  }, [students, searchQuery, activeTab, selectedMajor]);
 
   const tabs: { id: FilterTab; label: string; count: number; accent: string }[] =
     [
@@ -210,26 +233,44 @@ export default function RankingTable({
             </div>
           </div>
 
-          {/* Search input */}
-          <div className="relative w-full lg:w-80">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, NISN, atau peminatan..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-9 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Hapus pencarian"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+          {/* Search & Peminatan Filter */}
+          <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+            {availableMajors.length > 1 && (
+              <select
+                value={selectedMajor}
+                onChange={(e) => setSelectedMajor(e.target.value)}
+                aria-label="Filter Kelompok Peminatan"
+                className="rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
+                <option value="ALL">Semua Peminatan</option>
+                {availableMajors.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
             )}
+
+            <div className="relative w-full lg:w-72">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama, NISN, NIS, kelas..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2.5 pl-10 pr-9 text-sm text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Hapus pencarian"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -278,12 +319,13 @@ export default function RankingTable({
               Coba ubah kata kunci pencarian atau pilih tab status lainnya untuk
               melihat daftar siswa.
             </p>
-            {(searchQuery || activeTab !== "ALL") && (
+            {(searchQuery || activeTab !== "ALL" || selectedMajor !== "ALL") && (
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
                   setActiveTab("ALL");
+                  setSelectedMajor("ALL");
                 }}
                 className="mt-4 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
               >
@@ -327,17 +369,32 @@ export default function RankingTable({
                   >
                     {/* Peringkat */}
                     <td className="px-4 py-3.5 text-center">
-                      <RankBadge rank={student.rank} />
+                      <div className="flex flex-col items-center gap-1">
+                        <RankBadge rank={student.rank} />
+                        {student.groupRank !== null && (
+                          <span
+                            title={`Peringkat #${student.groupRank} di ${student.major}`}
+                            className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-indigo-700 ring-1 ring-indigo-200/70"
+                          >
+                            Grup #{student.groupRank}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     {/* Nama & NISN */}
                     <td className="px-4 py-3.5">
                       <div className="flex items-start gap-2">
                         <div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-slate-900">
                               {student.name}
                             </span>
+                            {student.className && (
+                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 ring-1 ring-slate-200/80">
+                                {student.className}
+                              </span>
+                            )}
                             {student.adminIssues.length > 0 && (
                               <span
                                 title={student.adminIssues.join(" • ")}
@@ -347,14 +404,24 @@ export default function RankingTable({
                               </span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-2">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="font-mono text-xs tabular-nums text-slate-500">
-                              {student.nisn}
+                              NISN {student.nisn}
                             </span>
+                            {student.nis && (
+                              <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                                • NIS {student.nis}
+                              </span>
+                            )}
                             <span className="text-[11px] text-slate-400">
-                              • {student.subjectGrades.length} nilai mapel
+                              • {student.subjectGrades.length} mapel
                             </span>
                           </div>
+                          {student.parentName && (
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              Ortu: {student.parentName}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </td>

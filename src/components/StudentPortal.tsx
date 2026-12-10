@@ -493,7 +493,27 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                   <h2 className="mt-3 text-xl font-extrabold tracking-tight sm:text-2xl">
                     {heroConfig.headline}
                   </h2>
-                  <p className="mt-1.5 text-xs leading-relaxed text-white/85 sm:text-sm">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/90">
+                    {student.className && (
+                      <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 font-mono font-bold">
+                        Kelas {student.className}
+                      </span>
+                    )}
+                    <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 font-semibold">
+                      {student.major}
+                    </span>
+                    {student.nis && (
+                      <span className="font-mono text-white/80">
+                        NIS {student.nis}
+                      </span>
+                    )}
+                    {student.parentName && (
+                      <span className="text-white/80">
+                        • Orang Tua: {student.parentName}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-white/85 sm:text-sm">
                     {heroConfig.subtext}
                   </p>
                   {student.decisionReason && (
@@ -514,7 +534,10 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                       {student.rank !== null ? `#${student.rank}` : "—"}
                     </p>
                     <p className="mt-0.5 text-[10px] text-white/75">
-                      Kuota {data.quota.quotaSeats} kursi
+                      {data.school.quotaMode === "PER_MAJOR" &&
+                      student.groupRank !== null
+                        ? `${student.major} #${student.groupRank}`
+                        : `Kuota ${data.quota.quotaSeats} kursi`}
                     </p>
                   </div>
 

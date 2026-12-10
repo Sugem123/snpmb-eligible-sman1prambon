@@ -47,25 +47,31 @@ model SchoolConfig {
   totalGrade12             Int
   academicYear             String        @default("2025/2026")
   useAchievementTieBreaker Boolean       @default(true)
+  quotaMode                String        @default("PER_MAJOR")
+  activeSemesters          Int           @default(5)
   updatedAt                DateTime      @updatedAt
   students                 Student[]
 }
 
 model Student {
-  id                  String                   @id @default(cuid())
-  nisn                String                   @unique
-  name                String
-  major               String
-  hasValidNisn        Boolean                  @default(true)
-  hasTkaScore         Boolean                  @default(true)
-  sem1Avg             Float                    @default(0)
-  sem2Avg             Float                    @default(0)
-  sem3Avg             Float                    @default(0)
-  sem4Avg             Float                    @default(0)
-  sem5Avg             Float                    @default(0)
-  overallAvg          Float                    @default(0)
-  achievementPts      Float                    @default(0)
-  rank                Int?
+  id                       String                   @id @default(cuid())
+  nisn                     String                   @unique
+  nis                      String?
+  name                     String
+  parentName               String?
+  className                String?
+  major                    String
+  hasValidNisn             Boolean                  @default(true)
+  hasTkaScore              Boolean                  @default(true)
+  sem1Avg                  Float                    @default(0)
+  sem2Avg                  Float                    @default(0)
+  sem3Avg                  Float                    @default(0)
+  sem4Avg                  Float                    @default(0)
+  sem5Avg                  Float                    @default(0)
+  overallAvg               Float                    @default(0)
+  achievementPts           Float                    @default(0)
+  rank                     Int?
+  groupRank                Int?
   status              EligibilityStatus        @default(INCOMPLETE_DATA)
   eligibilityDecision      EligibilityDecision      @default(PENDING)
   decisionReason           String?

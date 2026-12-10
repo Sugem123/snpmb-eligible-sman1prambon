@@ -150,6 +150,8 @@ export default function GradeEditorModal({
         accreditation: school.accreditation,
         usesERapor: school.usesERapor,
         totalStudents: school.totalGrade12,
+        quotaMode: school.quotaMode,
+        activeSemesters: school.activeSemesters,
       },
       school.useAchievementTieBreaker
     );
