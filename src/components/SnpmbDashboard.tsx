@@ -18,6 +18,7 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Printer,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -26,7 +27,6 @@ import {
   X,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
-import { generateEligiblePdssCsv } from "@/lib/csv";
 import type {
   CreateStudentInput,
   DashboardPayload,
@@ -38,7 +38,6 @@ import type { EligibilityDecision } from "@/lib/eligibility";
 import AddStudentModal from "./AddStudentModal";
 import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
 import DeclineRequestsPanel from "./DeclineRequestsPanel";
-import { triggerCsvDownload } from "./CsvImportModal";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
 import ExcelImportModal from "./ExcelImportModal";
 import GradeEditorModal from "./GradeEditorModal";
@@ -134,6 +133,7 @@ export default function SnpmbDashboard({
   const [isAddingStudent, setIsAddingStudent] = useState(false);
   const [isDeletingStudent, setIsDeletingStudent] = useState(false);
   const [isSavingDecision, setIsSavingDecision] = useState(false);
+  const [isExportingPdss, setIsExportingPdss] = useState(false);
 
   // Modals state
   const [editingStudent, setEditingStudent] =
@@ -411,8 +411,8 @@ export default function SnpmbDashboard({
     }
   };
 
-  const handleExportPdss = () => {
-    if (!dashboard) return;
+  const handleExportPdss = async () => {
+    if (!dashboard || isExportingPdss) return;
     const eligibleCount = dashboard.students.filter(
       (s) => s.status === "ELIGIBLE"
     ).length;
@@ -426,18 +426,44 @@ export default function SnpmbDashboard({
       return;
     }
 
-    const csv = generateEligiblePdssCsv(
-      dashboard.students,
-      dashboard.school.name,
-      dashboard.school.npsn
-    );
-    const safeNpsn = dashboard.school.npsn.replace(/[^a-zA-Z0-9]/g, "");
-    triggerCsvDownload(`eligible_snbp_pdss_${safeNpsn}.csv`, csv);
-    pushToast(
-      "success",
-      "Export PDSS berhasil diunduh",
-      `${eligibleCount} siswa eligible diekspor ke format CSV siap PDSS.`
-    );
+    setIsExportingPdss(true);
+    try {
+      const res = await fetch("/api/export/pdss", { cache: "no-store" });
+      if (!res.ok) {
+        const msg = await parseErrorMessage(
+          res,
+          "Gagal mengunduh file Excel PDSS."
+        );
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const safeSchool = dashboard.school.name
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      const safeNpsn = dashboard.school.npsn.replace(/[^a-zA-Z0-9]/g, "");
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Data_Eligible_PDSS_${safeSchool}_${safeNpsn}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      pushToast(
+        "success",
+        "Export Excel PDSS berhasil diunduh",
+        `${eligibleCount} siswa eligible diekspor ke Excel (.xlsx) rapi & siap PDSS.`
+      );
+    } catch (err) {
+      pushToast(
+        "error",
+        "Gagal Export Excel PDSS",
+        err instanceof Error ? err.message : "Terjadi kesalahan."
+      );
+    } finally {
+      setIsExportingPdss(false);
+    }
   };
 
   const selectTab = (tab: DashboardTab) => {
@@ -874,13 +900,28 @@ export default function SnpmbDashboard({
 
               <button
                 type="button"
-                onClick={handleExportPdss}
-                disabled={!dashboard}
+                onClick={() => void handleExportPdss()}
+                disabled={!dashboard || isExportingPdss}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
               >
-                <Download className="h-4 w-4" />
-                <span className="hidden md:inline">Export PDSS</span>
+                {isExportingPdss ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                <span className="hidden md:inline">Export PDSS (.xlsx)</span>
               </button>
+
+              <a
+                href="/laporan-eligible"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800"
+                title="Buka pratinjau cetak & simpan laporan PDF siswa eligible"
+              >
+                <Printer className="h-4 w-4" />
+                <span className="hidden md:inline">Cetak PDF</span>
+              </a>
             </div>
           </div>
         </header>
