@@ -45,11 +45,11 @@ export const MAPEL_CODE_MAP: Readonly<Record<string, string>> = {
   BPR: "Bahasa Perancis",
   BMN: "Bahasa Mandarin",
   // Pilihan / Peminatan
-  "MTL/BITL/STL": "Matematika / Bahasa Inggris / Sosiologi Tingkat Lanjut",
+  "MTL/BITL/STL": "Matematika / Bahasa Inggris / Sejarah Tingkat Lanjut",
   MTL: "Matematika Tingkat Lanjut",
   MTKTL: "Matematika Tingkat Lanjut",
   BITL: "Bahasa Inggris Tingkat Lanjut",
-  STL: "Sosiologi Tingkat Lanjut",
+  STL: "Sejarah Tingkat Lanjut",
   INF: "Informatika",
   TIK: "Informatika",
   BIO: "Biologi",
@@ -455,6 +455,28 @@ function isStopColumnHeader(text: string): boolean {
   );
 }
 
+function resolveCombinedTlSubjectForClass(
+  subjectName: string,
+  className: string | null,
+  semester: number
+): string {
+  if (
+    semester < 3 ||
+    subjectName !== MAPEL_CODE_MAP["MTL/BITL/STL"] ||
+    !className
+  ) {
+    return subjectName;
+  }
+  const norm = normalizeClassName(className);
+  const match = norm.match(/\b(\d{1,2})\s*$/);
+  if (!match) return subjectName;
+  const num = Number(match[1]);
+  if (num >= 1 && num <= 6) return "Matematika Tingkat Lanjut";
+  if (num >= 7 && num <= 8) return "Bahasa Inggris Tingkat Lanjut";
+  if (num >= 9 && num <= 12) return "Sejarah Tingkat Lanjut";
+  return subjectName;
+}
+
 export function mapSubjectCode(
   rawCode: string,
   customSubjectMap?: Record<string, string>
@@ -826,9 +848,15 @@ export function parseERaporLedgerExcel(
       }
 
       let foundAnyGradeInRow = false;
-      for (const { colIndex, subjectName } of subjectCols) {
+      for (const { colIndex, subjectName: rawSubjectName } of subjectCols) {
         const score = parseNumericScore(row[colIndex]);
         if (score === null || score <= 0 || score > 100) continue;
+
+        const subjectName = resolveCombinedTlSubjectForClass(
+          rawSubjectName,
+          className,
+          semester
+        );
 
         foundAnyGradeInRow = true;
         const existingIdx = student.subjectGrades.findIndex(

@@ -272,4 +272,41 @@ describe("parseERaporLedgerExcel & generateERaporLedgerTemplateXlsx", () => {
       "Peminatan 3"
     );
   });
+
+  it("splits combined MTL/BITL/STL column by class into MTL (XII 1-6), BITL (XII 7-8), and STL (XII 9-10) yielding 4 distinct Peminatan groups", () => {
+    const wb = XLSX.utils.book_new();
+    const rows: (string | number)[][] = [
+      ["LEGER NILAI SEMESTER 3"],
+      [],
+      [],
+      ["KELAS", "NO", "NAMA SISWA", "NISN", "NIS", "MATA PELAJARAN", "", "", "", "", "", "", ""],
+      ["", "", "", "", "", "BIN", "MTL/BITL/STL", "INF", "BIO", "KIM", "FIS", "GEO", "EKO"],
+      ["XII 1", 1, "Siswa 1", "0082000001", "201", 90, 91, 92, 90, 89, "", "", ""],
+      ["XII 4", 2, "Siswa 2", "0082000002", "202", 89, 90, 91, "", 88, 92, "", ""],
+      ["XII 7", 3, "Siswa 3", "0082000003", "203", 88, 93, "", "", "", "", 91, 90],
+      ["XII 9", 4, "Siswa 4", "0082000004", "204", 87, 94, "", "", "", "", 89, 92],
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, "SEM 3");
+    const buf = new Uint8Array(
+      XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer
+    );
+
+    const parsed = parseERaporLedgerExcel(buf);
+    expect(parsed.detectedPeminatanGroups).toHaveLength(4);
+    expect(parsed.detectedPeminatanGroups.map((g) => g.peminatan)).toEqual([
+      "Peminatan 1",
+      "Peminatan 2",
+      "Peminatan 3",
+      "Peminatan 4",
+    ]);
+    expect(parsed.detectedPeminatanGroups[2].classes).toEqual(["XII 7"]);
+    expect(parsed.detectedPeminatanGroups[2].distinctiveSubjects).toContain(
+      "Bahasa Inggris Tingkat Lanjut"
+    );
+    expect(parsed.detectedPeminatanGroups[3].classes).toEqual(["XII 9"]);
+    expect(parsed.detectedPeminatanGroups[3].distinctiveSubjects).toContain(
+      "Sejarah Tingkat Lanjut"
+    );
+  });
 });
