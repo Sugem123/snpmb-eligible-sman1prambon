@@ -21,6 +21,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  UserMinus,
   UserPlus,
   X,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import type {
 import type { EligibilityDecision } from "@/lib/eligibility";
 import AddStudentModal from "./AddStudentModal";
 import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
+import DeclineRequestsPanel from "./DeclineRequestsPanel";
 import { triggerCsvDownload } from "./CsvImportModal";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
 import ExcelImportModal from "./ExcelImportModal";
@@ -49,6 +51,7 @@ import UserManagementPanel from "./UserManagementPanel";
 type DashboardTab =
   | "ranking"
   | "corrections"
+  | "decline-requests"
   | "users"
   | "settings-school"
   | "settings-mapel"
@@ -63,6 +66,11 @@ const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
   corrections: {
     title: "Pembetulan Nilai Rapor",
     subtitle: "Verifikasi pengajuan perbaikan nilai rapor dari siswa",
+  },
+  "decline-requests": {
+    title: "Ajuan Tolak Eligible",
+    subtitle:
+      "Persetujuan atau penolakan pengajuan mundur eligible dari siswa",
   },
   users: {
     title: "Manajemen Akun",
@@ -627,6 +635,26 @@ export default function SnpmbDashboard({
                 )}
               </button>
 
+              <button
+                type="button"
+                onClick={() => selectTab("decline-requests")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "decline-requests"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <UserMinus className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Ajuan Tolak Eligible</span>
+                </span>
+                {dashboard && dashboard.pendingDeclineRequestsCount > 0 && (
+                  <span className="rounded-full bg-rose-500 px-2 py-0.5 font-mono text-[10px] font-extrabold tabular-nums text-white">
+                    {dashboard.pendingDeclineRequestsCount}
+                  </span>
+                )}
+              </button>
+
               {user.role === "ADMIN" && (
                 <button
                   type="button"
@@ -932,6 +960,13 @@ export default function SnpmbDashboard({
 
               {activeTab === "corrections" && (
                 <CorrectionRequestsPanel
+                  onDashboardUpdated={(updated) => setDashboard(updated)}
+                  onNotify={pushToast}
+                />
+              )}
+
+              {activeTab === "decline-requests" && (
+                <DeclineRequestsPanel
                   onDashboardUpdated={(updated) => setDashboard(updated)}
                   onNotify={pushToast}
                 />

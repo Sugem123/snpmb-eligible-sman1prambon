@@ -88,7 +88,24 @@ export interface DashboardPayload {
   majorBreakdown: MajorQuotaBreakdown[];
   students: DashboardStudentDto[];
   pendingCorrectionsCount: number;
+  pendingDeclineRequestsCount: number;
   storageMode: StorageMode;
+}
+
+export interface EligibilityDeclineRequestDto {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentNisn: string;
+  studentClassName: string | null;
+  studentMajor: string;
+  reason: string;
+  status: CorrectionStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface GradeCorrectionRequestDto {
@@ -116,6 +133,7 @@ export interface StudentPortalPayload {
   cutoffScore: number | null;
   student: DashboardStudentDto;
   correctionRequests: GradeCorrectionRequestDto[];
+  declineRequests: EligibilityDeclineRequestDto[];
   storageMode: StorageMode;
 }
 
@@ -294,11 +312,24 @@ interface MemoryCorrectionRequest {
   updatedAt: string;
 }
 
+interface MemoryDeclineRequest {
+  id: string;
+  studentId: string;
+  reason: string;
+  status: CorrectionStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface MemoryStore {
   school: SchoolConfigDto;
   students: MemoryStudent[];
   users: MemoryUser[];
   correctionRequests: MemoryCorrectionRequest[];
+  declineRequests: MemoryDeclineRequest[];
 }
 
 const globalForMemory = globalThis as unknown as {
@@ -405,6 +436,7 @@ function getMemoryStore(): MemoryStore {
       students,
       users: [...staffUsers, ...studentUsers],
       correctionRequests,
+      declineRequests: [],
     };
   }
   return globalForMemory.snpmbMemoryStoreV2;
@@ -479,6 +511,9 @@ function buildMemoryDashboard(): DashboardPayload {
   const pendingCorrectionsCount = store.correctionRequests.filter(
     (c) => c.status === "PENDING"
   ).length;
+  const pendingDeclineRequestsCount = store.declineRequests.filter(
+    (d) => d.status === "PENDING"
+  ).length;
 
   return {
     school: store.school,
@@ -488,6 +523,7 @@ function buildMemoryDashboard(): DashboardPayload {
     majorBreakdown: evaluation.majorBreakdown,
     students,
     pendingCorrectionsCount,
+    pendingDeclineRequestsCount,
     storageMode: "memory",
   };
 }
@@ -724,22 +760,26 @@ export async function recalculateAndSyncSchool(
     throw new ApiError("Konfigurasi sekolah tidak ditemukan.", 404);
   }
 
-  const [dbStudents, pendingCorrectionsCount] = await Promise.all([
-    prisma.student.findMany({
-      where: { schoolId },
-      include: {
-        subjectGrades: {
-          orderBy: [{ semester: "asc" }, { subjectName: "asc" }],
+  const [dbStudents, pendingCorrectionsCount, pendingDeclineRequestsCount] =
+    await Promise.all([
+      prisma.student.findMany({
+        where: { schoolId },
+        include: {
+          subjectGrades: {
+            orderBy: [{ semester: "asc" }, { subjectName: "asc" }],
+          },
+          achievements: {
+            orderBy: { points: "desc" },
+          },
         },
-        achievements: {
-          orderBy: { points: "desc" },
-        },
-      },
-    }),
-    prisma.gradeCorrectionRequest.count({
-      where: { status: "PENDING" },
-    }),
-  ]);
+      }),
+      prisma.gradeCorrectionRequest.count({
+        where: { status: "PENDING" },
+      }),
+      prisma.eligibilityDeclineRequest.count({
+        where: { status: "PENDING" },
+      }),
+    ]);
 
   const computedById = new Map<
     string,
@@ -889,6 +929,7 @@ export async function recalculateAndSyncSchool(
     majorBreakdown: evaluation.majorBreakdown,
     students,
     pendingCorrectionsCount,
+    pendingDeclineRequestsCount,
     storageMode: "postgres",
   };
 }
@@ -974,7 +1015,10 @@ export async function getStudentPortalData(
     throw new ApiError("Data siswa tidak ditemukan.", 404);
   }
 
-  const { corrections } = await listCorrectionRequests(studentId);
+  const [{ corrections }, { requests: declineRequests }] = await Promise.all([
+    listCorrectionRequests(studentId),
+    listDeclineRequests(studentId),
+  ]);
 
   return {
     school: dashboard.school,
@@ -982,6 +1026,7 @@ export async function getStudentPortalData(
     cutoffScore: dashboard.cutoffScore,
     student,
     correctionRequests: corrections,
+    declineRequests,
     storageMode: dashboard.storageMode,
   };
 }
@@ -2956,6 +3001,388 @@ export async function importLedgerFromExcel(
         updatedCount,
         gradesImportedCount,
         dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export async function listDeclineRequests(
+  studentId?: string
+): Promise<{
+  requests: EligibilityDeclineRequestDto[];
+  storageMode: StorageMode;
+}> {
+  try {
+    await ensureDefaultDataInDb();
+    const rows = await prisma.eligibilityDeclineRequest.findMany({
+      where: studentId ? { studentId } : undefined,
+      include: {
+        student: {
+          select: {
+            id: true,
+            name: true,
+            nisn: true,
+            className: true,
+            major: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }],
+    });
+
+    const mapped: EligibilityDeclineRequestDto[] = rows.map((r) => ({
+      id: r.id,
+      studentId: r.studentId,
+      studentName: r.student.name,
+      studentNisn: r.student.nisn,
+      studentClassName: r.student.className ?? null,
+      studentMajor: r.student.major,
+      reason: r.reason,
+      status: r.status as CorrectionStatus,
+      reviewNote: r.reviewNote ?? null,
+      reviewedBy: r.reviewedBy ?? null,
+      reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+      createdAt: r.createdAt.toISOString(),
+      updatedAt: r.updatedAt.toISOString(),
+    }));
+
+    return { requests: mapped, storageMode: "postgres" };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const filtered = studentId
+        ? store.declineRequests.filter((r) => r.studentId === studentId)
+        : store.declineRequests;
+
+      const mapped: EligibilityDeclineRequestDto[] = filtered
+        .map((r) => {
+          const st = store.students.find((s) => s.id === r.studentId);
+          return {
+            id: r.id,
+            studentId: r.studentId,
+            studentName: st?.name ?? "Siswa",
+            studentNisn: st?.nisn ?? "-",
+            studentClassName: st?.className ?? null,
+            studentMajor: st?.major ?? "-",
+            reason: r.reason,
+            status: r.status,
+            reviewNote: r.reviewNote,
+            reviewedBy: r.reviewedBy,
+            reviewedAt: r.reviewedAt,
+            createdAt: r.createdAt,
+            updatedAt: r.updatedAt,
+          };
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+      return { requests: mapped, storageMode: "memory" };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function studentAcceptEligibility(
+  studentId: string
+): Promise<StudentPortalPayload> {
+  const portal = await getStudentPortalData(studentId);
+  if (portal.student.status !== "ELIGIBLE") {
+    throw new ApiError(
+      "Hanya siswa yang saat ini berstatus Eligible yang dapat mengonfirmasi Menerima Eligible.",
+      400
+    );
+  }
+
+  const actor = `${portal.student.name} (SISWA)`;
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    await prisma.student.update({
+      where: { id: studentId },
+      data: {
+        eligibilityDecision: "ACCEPTED",
+        decisionUpdatedAt: new Date(),
+        decisionUpdatedBy: actor,
+      },
+    });
+    // Cancel any pending decline request if the student explicitly confirms acceptance
+    await prisma.eligibilityDeclineRequest.updateMany({
+      where: { studentId, status: "PENDING" },
+      data: {
+        status: "REJECTED",
+        reviewNote: "Dibatalkan otomatis karena siswa mengonfirmasi Menerima Eligible.",
+        reviewedBy: actor,
+        reviewedAt: new Date(),
+      },
+    });
+    await recalculateAndSyncSchool(school.id);
+    return getStudentPortalData(studentId);
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const st = store.students.find((s) => s.id === studentId);
+      if (!st) throw new ApiError("Siswa tidak ditemukan.", 404);
+      const nowIso = new Date().toISOString();
+      st.eligibilityDecision = "ACCEPTED";
+      st.decisionUpdatedAt = nowIso;
+      st.decisionUpdatedBy = actor;
+      for (const req of store.declineRequests) {
+        if (req.studentId === studentId && req.status === "PENDING") {
+          req.status = "REJECTED";
+          req.reviewNote =
+            "Dibatalkan otomatis karena siswa mengonfirmasi Menerima Eligible.";
+          req.reviewedBy = actor;
+          req.reviewedAt = nowIso;
+          req.updatedAt = nowIso;
+        }
+      }
+      return getStudentPortalData(studentId);
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function createDeclineRequest(
+  studentId: string,
+  reason: string
+): Promise<{
+  request: EligibilityDeclineRequestDto;
+  portal: StudentPortalPayload;
+}> {
+  const cleanReason = reason.trim();
+  if (cleanReason.length < 10) {
+    throw new ApiError(
+      "Alasan pengajuan penolakan minimal 10 karakter.",
+      400
+    );
+  }
+
+  const portal = await getStudentPortalData(studentId);
+  if (portal.student.status !== "ELIGIBLE") {
+    throw new ApiError(
+      "Pengajuan penolakan hanya berlaku untuk siswa yang saat ini berstatus Eligible.",
+      400
+    );
+  }
+
+  const existingPending = portal.declineRequests.find(
+    (r) => r.status === "PENDING"
+  );
+  if (existingPending) {
+    throw new ApiError(
+      "Anda sudah memiliki pengajuan penolakan yang sedang menunggu verifikasi Panitia SNBP.",
+      409
+    );
+  }
+
+  try {
+    await ensureDefaultDataInDb();
+    const created = await prisma.eligibilityDeclineRequest.create({
+      data: {
+        studentId,
+        reason: cleanReason,
+        status: "PENDING",
+      },
+      include: {
+        student: {
+          select: {
+            name: true,
+            nisn: true,
+            className: true,
+            major: true,
+          },
+        },
+      },
+    });
+
+    const requestDto: EligibilityDeclineRequestDto = {
+      id: created.id,
+      studentId: created.studentId,
+      studentName: created.student.name,
+      studentNisn: created.student.nisn,
+      studentClassName: created.student.className ?? null,
+      studentMajor: created.student.major,
+      reason: created.reason,
+      status: created.status as CorrectionStatus,
+      reviewNote: created.reviewNote ?? null,
+      reviewedBy: created.reviewedBy ?? null,
+      reviewedAt: created.reviewedAt ? created.reviewedAt.toISOString() : null,
+      createdAt: created.createdAt.toISOString(),
+      updatedAt: created.updatedAt.toISOString(),
+    };
+
+    const updatedPortal = await getStudentPortalData(studentId);
+    return { request: requestDto, portal: updatedPortal };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const st = store.students.find((s) => s.id === studentId);
+      if (!st) throw new ApiError("Siswa tidak ditemukan.", 404);
+      const nowIso = new Date().toISOString();
+      const memReq: MemoryDeclineRequest = {
+        id: createId("mem_decl"),
+        studentId,
+        reason: cleanReason,
+        status: "PENDING",
+        reviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      store.declineRequests.unshift(memReq);
+      const requestDto: EligibilityDeclineRequestDto = {
+        ...memReq,
+        studentName: st.name,
+        studentNisn: st.nisn,
+        studentClassName: st.className,
+        studentMajor: st.major,
+      };
+      const updatedPortal = await getStudentPortalData(studentId);
+      return { request: requestDto, portal: updatedPortal };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function reviewDeclineRequest(
+  id: string,
+  status: "APPROVED" | "REJECTED",
+  reviewNote: string | undefined,
+  reviewedBy: string
+): Promise<{
+  request: EligibilityDeclineRequestDto;
+  dashboard: DashboardPayload;
+}> {
+  const cleanNote = reviewNote?.trim() || null;
+
+  try {
+    await ensureDefaultDataInDb();
+    const existing = await prisma.eligibilityDeclineRequest.findUnique({
+      where: { id },
+      include: {
+        student: {
+          select: {
+            id: true,
+            name: true,
+            nisn: true,
+            className: true,
+            major: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new ApiError("Pengajuan penolakan tidak ditemukan.", 404);
+    }
+    if (existing.status !== "PENDING") {
+      throw new ApiError(
+        "Pengajuan penolakan ini sudah diproses sebelumnya.",
+        409
+      );
+    }
+
+    const updated = await prisma.eligibilityDeclineRequest.update({
+      where: { id },
+      data: {
+        status,
+        reviewNote: cleanNote,
+        reviewedBy,
+        reviewedAt: new Date(),
+      },
+      include: {
+        student: {
+          select: {
+            id: true,
+            name: true,
+            nisn: true,
+            className: true,
+            major: true,
+          },
+        },
+      },
+    });
+
+    let dashboard: DashboardPayload;
+    if (status === "APPROVED") {
+      const combinedReason = cleanNote
+        ? `${existing.reason} (Disetujui Panitia: ${cleanNote})`
+        : existing.reason;
+      dashboard = await setStudentDecision(
+        existing.studentId,
+        "DECLINED",
+        combinedReason,
+        reviewedBy
+      );
+    } else {
+      dashboard = await getDashboardData();
+    }
+
+    return {
+      request: {
+        id: updated.id,
+        studentId: updated.studentId,
+        studentName: updated.student.name,
+        studentNisn: updated.student.nisn,
+        studentClassName: updated.student.className ?? null,
+        studentMajor: updated.student.major,
+        reason: updated.reason,
+        status: updated.status as CorrectionStatus,
+        reviewNote: updated.reviewNote ?? null,
+        reviewedBy: updated.reviewedBy ?? null,
+        reviewedAt: updated.reviewedAt ? updated.reviewedAt.toISOString() : null,
+        createdAt: updated.createdAt.toISOString(),
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+      dashboard,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const target = store.declineRequests.find((r) => r.id === id);
+      if (!target) {
+        throw new ApiError("Pengajuan penolakan tidak ditemukan.", 404);
+      }
+      if (target.status !== "PENDING") {
+        throw new ApiError(
+          "Pengajuan penolakan ini sudah diproses sebelumnya.",
+          409
+        );
+      }
+      const nowIso = new Date().toISOString();
+      target.status = status;
+      target.reviewNote = cleanNote;
+      target.reviewedBy = reviewedBy;
+      target.reviewedAt = nowIso;
+      target.updatedAt = nowIso;
+
+      const st = store.students.find((s) => s.id === target.studentId);
+      let dashboard: DashboardPayload;
+      if (status === "APPROVED" && st) {
+        const combinedReason = cleanNote
+          ? `${target.reason} (Disetujui Panitia: ${cleanNote})`
+          : target.reason;
+        dashboard = await setStudentDecision(
+          target.studentId,
+          "DECLINED",
+          combinedReason,
+          reviewedBy
+        );
+      } else {
+        dashboard = buildMemoryDashboard();
+      }
+
+      return {
+        request: {
+          ...target,
+          studentName: st?.name ?? "Siswa",
+          studentNisn: st?.nisn ?? "-",
+          studentClassName: st?.className ?? null,
+          studentMajor: st?.major ?? "-",
+        },
+        dashboard,
       };
     }
     handlePrismaKnownError(error);

@@ -33,6 +33,7 @@ import {
 } from "recharts";
 import type { SessionUser } from "@/lib/auth";
 import type {
+  EligibilityDeclineRequestDto,
   GradeCorrectionRequestDto,
   StudentPortalPayload,
 } from "@/lib/db-service";
@@ -108,6 +109,12 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
   const [corrReason, setCorrReason] = useState<string>("");
   const [isSubmittingCorr, setIsSubmittingCorr] = useState(false);
   const [corrError, setCorrError] = useState<string | null>(null);
+
+  // Student eligibility accept / decline-request state
+  const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false);
+  const [declineError, setDeclineError] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     type: "success" | "error";
     text: string;
@@ -258,6 +265,85 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
       setCorrError("Gagal menghubungi server.");
     } finally {
       setIsSubmittingCorr(false);
+    }
+  };
+
+  const pendingDeclineRequest = useMemo<EligibilityDeclineRequestDto | null>(() => {
+    const list = data?.declineRequests ?? [];
+    return list.find((r) => r.status === "PENDING") ?? null;
+  }, [data?.declineRequests]);
+
+  const handleAcceptEligible = async () => {
+    if (isSubmittingDecision) return;
+    setIsSubmittingDecision(true);
+    try {
+      const res = await fetch("/api/student/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "ACCEPT" }),
+      });
+      const body = (await res.json()) as {
+        portal?: StudentPortalPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.portal) {
+        showToast(
+          "error",
+          body.error ?? "Gagal mengonfirmasi penerimaan hak eligible."
+        );
+        return;
+      }
+      setData(body.portal);
+      showToast(
+        "success",
+        "Konfirmasi Menerima Hak Eligible SNBP berhasil disimpan."
+      );
+    } catch {
+      showToast("error", "Gagal menghubungi server.");
+    } finally {
+      setIsSubmittingDecision(false);
+    }
+  };
+
+  const handleSubmitDeclineRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSubmittingDecision) return;
+    if (declineReason.trim().length < 10) {
+      setDeclineError("Tuliskan alasan penolakan minimal 10 karakter.");
+      return;
+    }
+    setIsSubmittingDecision(true);
+    setDeclineError(null);
+    try {
+      const res = await fetch("/api/student/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REQUEST_DECLINE",
+          reason: declineReason.trim(),
+        }),
+      });
+      const body = (await res.json()) as {
+        portal?: StudentPortalPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.portal) {
+        setDeclineError(
+          body.error ?? "Gagal mengirim pengajuan penolakan eligible."
+        );
+        return;
+      }
+      setData(body.portal);
+      setShowDeclineModal(false);
+      setDeclineReason("");
+      showToast(
+        "success",
+        "Pengajuan tolak eligible berhasil dikirim. Status Anda tetap Eligible sampai disetujui Panitia SNBP."
+      );
+    } catch {
+      setDeclineError("Gagal menghubungi server.");
+    } finally {
+      setIsSubmittingDecision(false);
     }
   };
 
@@ -617,16 +703,98 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                 </button>
               </div>
 
-              {/* Informative Notice */}
-              <div className="relative mt-5 flex items-start gap-2.5 rounded-xl border border-white/20 bg-black/20 px-4 py-3 text-xs text-white/95">
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-white" />
-                <span>
-                  Konfirmasi <strong>Terima / Tolak Eligible</strong> hanya
-                  dapat diinputkan oleh <strong>Panitia SNBP</strong> atau{" "}
-                  <strong>Admin Sekolah</strong> berdasarkan surat pernyataan
-                  resmi bermeterai dari siswa/orang tua.
-                </span>
-              </div>
+              {/* Student Self-Service Eligibility Decision / Decline Request Box */}
+              {student.status === "ELIGIBLE" ? (
+                <div className="relative mt-5 rounded-xl border border-white/25 bg-black/20 p-4 text-xs text-white/95 backdrop-blur-sm">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="space-y-1">
+                      <p className="font-bold text-white">
+                        Konfirmasi Hak Eligible SNBP
+                      </p>
+                      {pendingDeclineRequest ? (
+                        <p className="text-[11px] leading-relaxed text-amber-200">
+                          <strong>Pengajuan Tolak Eligible Menunggu Persetujuan Panitia.</strong>{" "}
+                          Status Anda saat ini <strong>masih ELIGIBLE</strong> sampai Panitia SNBP menyetujui pengajuan Anda.
+                        </p>
+                      ) : student.eligibilityDecision === "ACCEPTED" ? (
+                        <p className="text-[11px] leading-relaxed text-emerald-100">
+                          Anda telah mengonfirmasi <strong>Menerima Hak Eligible SNBP</strong>. Jika berencana mengundurkan diri, Anda tetap dapat mengajukan penolakan untuk diverifikasi Panitia.
+                        </p>
+                      ) : (
+                        <p className="text-[11px] leading-relaxed text-white/85">
+                          Konfirmasi apakah Anda menerima hak eligible atau ingin mengajukan penolakan. Pengajuan penolakan dari siswa akan diverifikasi Panitia terlebih dahulu sebelum dikeluarkan dari kuota.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {student.eligibilityDecision !== "ACCEPTED" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleAcceptEligible()}
+                          disabled={isSubmittingDecision}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-emerald-700 shadow-sm transition hover:bg-emerald-50 disabled:opacity-50"
+                        >
+                          {isSubmittingDecision ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          {pendingDeclineRequest
+                            ? "Batalkan Tolak & Terima Eligible"
+                            : "Terima Eligible"}
+                        </button>
+                      )}
+
+                      {!pendingDeclineRequest && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeclineReason("");
+                            setDeclineError(null);
+                            setShowDeclineModal(true);
+                          }}
+                          disabled={isSubmittingDecision}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300/70 bg-rose-500/25 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-rose-500/40 disabled:opacity-50"
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Ajukan Tolak Eligible
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {pendingDeclineRequest && (
+                    <div className="mt-3 rounded-lg border border-amber-300/40 bg-amber-500/20 px-3 py-2 text-[11px] text-amber-100">
+                      <span className="font-bold">Alasan diajukan:</span>{" "}
+                      {pendingDeclineRequest.reason} (
+                      {formatDateTime(pendingDeclineRequest.createdAt)})
+                    </div>
+                  )}
+
+                  {!pendingDeclineRequest &&
+                    (data.declineRequests ?? []).length > 0 &&
+                    data.declineRequests[0]?.status === "REJECTED" && (
+                      <div className="mt-3 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-[11px] text-white/90">
+                        <span className="font-bold">
+                          Pengajuan penolakan sebelumnya ditolak Panitia (Tetap Eligible)
+                        </span>
+                        {data.declineRequests[0].reviewNote
+                          ? ` — Catatan: ${data.declineRequests[0].reviewNote}`
+                          : ""}
+                      </div>
+                    )}
+                </div>
+              ) : (
+                <div className="relative mt-5 flex items-start gap-2.5 rounded-xl border border-white/20 bg-black/20 px-4 py-3 text-xs text-white/95">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-white" />
+                  <span>
+                    Keputusan akhir status Eligible dicatat dan diverifikasi oleh{" "}
+                    <strong>Panitia SNBP</strong> atau{" "}
+                    <strong>Admin Sekolah</strong>.
+                  </span>
+                </div>
+              )}
             </section>
 
             {/* 2. Grafik Perkembangan Nilai & Ringkasan */}
@@ -1150,6 +1318,102 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                     <Send className="h-4 w-4" />
                   )}
                   Kirim Pengajuan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Ajukan Tolak Eligible */}
+      {showDeclineModal && student && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="animate-modal-in w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-premium">
+            <div className="flex items-start justify-between border-b border-slate-100 bg-rose-50/70 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Ajukan Penolakan Hak Eligible SNBP
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Pengajuan akan diverifikasi Panitia SNBP terlebih dahulu
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeclineModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitDeclineRequest}
+              className="space-y-4 px-6 py-5"
+            >
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+                <p className="font-bold">Penting untuk diketahui:</p>
+                <p className="mt-1 leading-relaxed">
+                  Mengirim pengajuan ini <strong>belum langsung mengeluarkan Anda</strong>{" "}
+                  dari daftar siswa Eligible. Status Anda tetap{" "}
+                  <strong>ELIGIBLE</strong> sampai Panitia SNBP menyetujui
+                  pengajuan ini. Jika disetujui, kursi kuota akan dialihkan ke
+                  kandidat cadangan berikutnya.
+                </p>
+              </div>
+
+              {declineError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
+                  {declineError}
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Alasan Menolak / Mengundurkan Diri dari SNBP
+                </label>
+                <textarea
+                  rows={4}
+                  value={declineReason}
+                  onChange={(e) => setDeclineReason(e.target.value)}
+                  placeholder="Contoh: Berencana fokus mengikuti seleksi kedinasan / UTBK-SNBT / melanjutkan studi ke luar negeri dengan persetujuan orang tua."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-rose-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                  required
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Minimal 10 karakter.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowDeclineModal(false)}
+                  disabled={isSubmittingDecision}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDecision}
+                  className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {isSubmittingDecision ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  Kirim Pengajuan Tolak
                 </button>
               </div>
             </form>
