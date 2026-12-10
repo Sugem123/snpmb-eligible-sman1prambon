@@ -22,6 +22,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  UserCheck,
   UserMinus,
   UserPlus,
   X,
@@ -40,6 +41,7 @@ import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
 import DeclineRequestsPanel from "./DeclineRequestsPanel";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
 import ExcelImportModal from "./ExcelImportModal";
+import FillQuotaModal from "./FillQuotaModal";
 import GradeEditorModal from "./GradeEditorModal";
 import KpiAndChartSection from "./KpiAndChartSection";
 import RankingTable from "./RankingTable";
@@ -146,6 +148,7 @@ export default function SnpmbDashboard({
     useState<DashboardStudentDto | null>(null);
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showFillQuotaModal, setShowFillQuotaModal] = useState(false);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -841,6 +844,17 @@ export default function SnpmbDashboard({
                 <span className="hidden sm:inline">Tambah Siswa</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => setShowFillQuotaModal(true)}
+                disabled={!dashboard}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 shadow-sm transition hover:bg-indigo-100 disabled:opacity-50"
+                title="Tambahkan siswa cadangan ke Eligible secara otomatis atau manual"
+              >
+                <UserCheck className="h-4 w-4 text-indigo-600" />
+                <span className="hidden sm:inline">Lengkapi Kuota</span>
+              </button>
+
               {/* Template Excel Dropdown */}
               <div className="relative" ref={templateMenuRef}>
                 <button
@@ -1084,6 +1098,15 @@ export default function SnpmbDashboard({
           isSubmitting={isAddingStudent}
           onClose={() => setShowAddModal(false)}
           onSubmit={handleAddStudent}
+        />
+      )}
+
+      {showFillQuotaModal && dashboard && (
+        <FillQuotaModal
+          dashboard={dashboard}
+          onClose={() => setShowFillQuotaModal(false)}
+          onUpdated={(updated) => setDashboard(updated)}
+          onNotify={pushToast}
         />
       )}
 

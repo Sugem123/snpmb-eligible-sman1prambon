@@ -63,6 +63,7 @@ export interface StudentRecord {
   semesters: [number, number, number, number, number];
   achievementPoints: number;
   eligibilityDecision?: EligibilityDecision;
+  manualEligibleOverride?: boolean;
 }
 
 export interface RankedStudent extends StudentRecord {
@@ -374,7 +375,8 @@ export function evaluateEligibility(
 
       groupActive.forEach((student, idx) => {
         const gRank = idx + 1;
-        const isEligible = gRank <= groupQuotaSeats;
+        const isEligible =
+          gRank <= groupQuotaSeats || Boolean(student.manualEligibleOverride);
         const updated: RankedStudent = {
           ...student,
           groupRank: gRank,
@@ -501,7 +503,8 @@ export function evaluateEligibility(
 
   const rankedActive = activeCandidates.map((student, index): RankedStudent => {
     const rank = index + 1;
-    const isEligible = rank <= baseQuota.quotaSeats;
+    const isEligible =
+      rank <= baseQuota.quotaSeats || Boolean(student.manualEligibleOverride);
     if (isEligible) {
       eligibleCount += 1;
       cutoffScore = student.averageScore;

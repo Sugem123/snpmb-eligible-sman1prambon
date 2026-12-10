@@ -70,6 +70,9 @@ export interface DashboardStudentDto extends RankedStudent {
   decisionReason: string | null;
   decisionUpdatedAt: string | null;
   decisionUpdatedBy: string | null;
+  manualEligibleOverride?: boolean;
+  manualOverrideReason?: string | null;
+  manualOverrideBy?: string | null;
   universityChoice1Id: string | null;
   universityChoice1Name: string | null;
   universityChoice1Program: string | null;
@@ -274,6 +277,9 @@ interface MemoryStudent {
   decisionReason: string | null;
   decisionUpdatedAt: string | null;
   decisionUpdatedBy: string | null;
+  manualEligibleOverride?: boolean;
+  manualOverrideReason?: string | null;
+  manualOverrideBy?: string | null;
   universityChoice1Id: string | null;
   universityChoice1Name: string | null;
   universityChoice1Program: string | null;
@@ -464,6 +470,7 @@ function buildMemoryDashboard(): DashboardPayload {
       semesters: agg.semesters,
       achievementPoints: achPts,
       eligibilityDecision: s.eligibilityDecision,
+      manualEligibleOverride: Boolean(s.manualEligibleOverride),
     };
   });
 
@@ -497,6 +504,9 @@ function buildMemoryDashboard(): DashboardPayload {
       decisionReason: raw?.decisionReason ?? null,
       decisionUpdatedAt: raw?.decisionUpdatedAt ?? null,
       decisionUpdatedBy: raw?.decisionUpdatedBy ?? null,
+      manualEligibleOverride: Boolean(raw?.manualEligibleOverride),
+      manualOverrideReason: raw?.manualOverrideReason ?? null,
+      manualOverrideBy: raw?.manualOverrideBy ?? null,
       universityChoice1Id: raw?.universityChoice1Id ?? null,
       universityChoice1Name: raw?.universityChoice1Name ?? null,
       universityChoice1Program: raw?.universityChoice1Program ?? null,
@@ -816,6 +826,7 @@ export async function recalculateAndSyncSchool(
       semesters: agg.semesters,
       achievementPoints: achPts,
       eligibilityDecision: s.eligibilityDecision as EligibilityDecision,
+      manualEligibleOverride: Boolean(s.manualEligibleOverride),
     };
   });
 
@@ -877,6 +888,9 @@ export async function recalculateAndSyncSchool(
         ? raw.decisionUpdatedAt.toISOString()
         : null,
       decisionUpdatedBy: raw?.decisionUpdatedBy ?? null,
+      manualEligibleOverride: Boolean(raw?.manualEligibleOverride),
+      manualOverrideReason: raw?.manualOverrideReason ?? null,
+      manualOverrideBy: raw?.manualOverrideBy ?? null,
       universityChoice1Id: raw?.universityChoice1Id ?? null,
       universityChoice1Name: raw?.universityChoice1Name ?? null,
       universityChoice1Program: raw?.universityChoice1Program ?? null,
@@ -3383,6 +3397,142 @@ export async function reviewDeclineRequest(
           studentMajor: st?.major ?? "-",
         },
         dashboard,
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export interface FillQuotaInput {
+  mode: "AUTO" | "MANUAL" | "REVOKE";
+  major?: string;
+  count?: number;
+  studentIds?: string[];
+  reason?: string;
+}
+
+export async function fillEligibleQuota(
+  input: FillQuotaInput,
+  actor: string
+): Promise<{
+  affectedCount: number;
+  promotedNames: string[];
+  dashboard: DashboardPayload;
+}> {
+  const current = await getDashboardData();
+  let targetIds: string[] = [];
+  let promotedNames: string[] = [];
+  const cleanReason =
+    input.reason?.trim() ||
+    (input.mode === "AUTO"
+      ? "Dilengkapi otomatis dari cadangan oleh Panitia"
+      : "Dipromosikan manual dari cadangan oleh Panitia");
+
+  if (input.mode === "AUTO") {
+    const reserveCandidates = current.students
+      .filter(
+        (s) =>
+          s.status === "NOT_ELIGIBLE" &&
+          (!input.major || input.major === "ALL" || s.major === input.major)
+      )
+      .sort((a, b) => {
+        if (input.major && input.major !== "ALL") {
+          return (a.groupRank ?? 9999) - (b.groupRank ?? 9999);
+        }
+        return (a.rank ?? 9999) - (b.rank ?? 9999);
+      });
+
+    const requestedCount = Math.max(1, Math.min(50, Math.floor(input.count ?? 1)));
+    const picked = reserveCandidates.slice(0, requestedCount);
+    if (picked.length === 0) {
+      throw new ApiError(
+        "Tidak ada siswa cadangan yang tersedia untuk ditambahkan ke kuota Eligible.",
+        400
+      );
+    }
+    targetIds = picked.map((s) => s.id);
+    promotedNames = picked.map((s) => s.name);
+  } else if (input.mode === "MANUAL") {
+    const ids = Array.from(new Set(input.studentIds ?? [])).filter(Boolean);
+    if (ids.length === 0) {
+      throw new ApiError(
+        "Pilih minimal 1 siswa cadangan untuk ditambahkan ke Eligible.",
+        400
+      );
+    }
+    const validTargets = current.students.filter(
+      (s) => ids.includes(s.id) && s.status === "NOT_ELIGIBLE"
+    );
+    if (validTargets.length === 0) {
+      throw new ApiError(
+        "Siswa yang dipilih tidak berstatus Cadangan (NOT_ELIGIBLE).",
+        400
+      );
+    }
+    targetIds = validTargets.map((s) => s.id);
+    promotedNames = validTargets.map((s) => s.name);
+  } else {
+    const ids = Array.from(new Set(input.studentIds ?? [])).filter(Boolean);
+    if (ids.length === 0) {
+      throw new ApiError(
+        "Pilih minimal 1 siswa tambahan untuk dikembalikan ke cadangan.",
+        400
+      );
+    }
+    const validTargets = current.students.filter(
+      (s) => ids.includes(s.id) && Boolean(s.manualEligibleOverride)
+    );
+    targetIds = validTargets.map((s) => s.id);
+    promotedNames = validTargets.map((s) => s.name);
+  }
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    if (input.mode === "REVOKE") {
+      await prisma.student.updateMany({
+        where: { id: { in: targetIds } },
+        data: {
+          manualEligibleOverride: false,
+          manualOverrideReason: null,
+          manualOverrideBy: null,
+        },
+      });
+    } else {
+      await prisma.student.updateMany({
+        where: { id: { in: targetIds } },
+        data: {
+          manualEligibleOverride: true,
+          manualOverrideReason: cleanReason,
+          manualOverrideBy: actor,
+        },
+      });
+    }
+    const dashboard = await recalculateAndSyncSchool(school.id);
+    return {
+      affectedCount: targetIds.length,
+      promotedNames,
+      dashboard,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      for (const st of store.students) {
+        if (!targetIds.includes(st.id)) continue;
+        if (input.mode === "REVOKE") {
+          st.manualEligibleOverride = false;
+          st.manualOverrideReason = null;
+          st.manualOverrideBy = null;
+        } else {
+          st.manualEligibleOverride = true;
+          st.manualOverrideReason = cleanReason;
+          st.manualOverrideBy = actor;
+        }
+      }
+      return {
+        affectedCount: targetIds.length,
+        promotedNames,
+        dashboard: buildMemoryDashboard(),
       };
     }
     handlePrismaKnownError(error);

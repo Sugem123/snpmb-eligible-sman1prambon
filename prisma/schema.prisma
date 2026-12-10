@@ -79,6 +79,9 @@ model Student {
   decisionReason           String?
   decisionUpdatedAt        DateTime?
   decisionUpdatedBy        String?
+  manualEligibleOverride   Boolean                  @default(false)
+  manualOverrideReason     String?
+  manualOverrideBy         String?
   universityChoice1Id      String?
   universityChoice1Name    String?
   universityChoice1Program String?
