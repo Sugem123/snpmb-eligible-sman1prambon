@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -34,7 +34,14 @@ interface DemoAccount {
   badgeStyle: string;
 }
 
-const DEMO_ACCOUNTS: DemoAccount[] = [
+interface DemoStudentSample {
+  nisn: string;
+  name: string;
+  className: string | null;
+  major: string;
+}
+
+const DEFAULT_STAFF_DEMO_ACCOUNTS: DemoAccount[] = [
   {
     label: "Admin Sekolah",
     sublabel: "Kelola penuh, kuota & akun",
@@ -51,22 +58,6 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
     badge: "PANITIA",
     badgeStyle: "bg-sky-100 text-sky-700 border-sky-200",
   },
-  {
-    label: "Siswa Eligible",
-    sublabel: "NISN 0071234501",
-    username: "0071234501",
-    password: "siswa123",
-    badge: "ELIGIBLE",
-    badgeStyle: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  },
-  {
-    label: "Siswa Cadangan",
-    sublabel: "NISN 0071234510",
-    username: "0071234510",
-    password: "siswa123",
-    badge: "CADANGAN",
-    badgeStyle: "bg-slate-100 text-slate-700 border-slate-200",
-  },
 ];
 
 export default function LoginView({
@@ -77,6 +68,64 @@ export default function LoginView({
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [eligibleSample, setEligibleSample] =
+    useState<DemoStudentSample | null>(null);
+  const [reserveSample, setReserveSample] =
+    useState<DemoStudentSample | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/demo-accounts", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            eligible?: DemoStudentSample | null;
+            reserve?: DemoStudentSample | null;
+          } | null
+        ) => {
+          if (!active || !data) return;
+          if (data.eligible) setEligibleSample(data.eligible);
+          if (data.reserve) setReserveSample(data.reserve);
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const demoAccounts = useMemo<DemoAccount[]>(() => {
+    const eligNisn = eligibleSample?.nisn ?? "0086820475";
+    const eligSub = eligibleSample
+      ? `NISN ${eligibleSample.nisn}${eligibleSample.className ? ` • ${eligibleSample.className}` : ""}`
+      : `NISN ${eligNisn}`;
+
+    const resNisn = reserveSample?.nisn ?? "0086820475";
+    const resSub = reserveSample
+      ? `NISN ${reserveSample.nisn}${reserveSample.className ? ` • ${reserveSample.className}` : ""}`
+      : "Memuat NISN cadangan...";
+
+    return [
+      ...DEFAULT_STAFF_DEMO_ACCOUNTS,
+      {
+        label: "Siswa Eligible",
+        sublabel: eligSub,
+        username: eligNisn,
+        password: "siswa123",
+        badge: "ELIGIBLE",
+        badgeStyle: "bg-emerald-100 text-emerald-700 border-emerald-200",
+      },
+      {
+        label: "Siswa Cadangan",
+        sublabel: resSub,
+        username: resNisn,
+        password: "siswa123",
+        badge: "CADANGAN",
+        badgeStyle: "bg-slate-100 text-slate-700 border-slate-200",
+      },
+    ];
+  }, [eligibleSample, reserveSample]);
 
   const performLogin = async (u: string, p: string) => {
     setIsSubmitting(true);
@@ -245,7 +294,7 @@ export default function LoginView({
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Contoh: admin, panitia, atau 0071234501"
+                placeholder={`Contoh: admin, panitia, atau ${eligibleSample?.nisn ?? "0086820475"}`}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm font-medium text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 required
               />
@@ -305,7 +354,7 @@ export default function LoginView({
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {DEMO_ACCOUNTS.map((demo) => (
+              {demoAccounts.map((demo) => (
                 <button
                   key={demo.username}
                   type="button"
