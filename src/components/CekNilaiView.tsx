@@ -769,7 +769,7 @@ export default function CekNilaiView() {
                                     className="px-3 py-3 text-right font-mono text-xs font-semibold tabular-nums text-slate-700"
                                   >
                                     {typeof val === "number" && val > 0
-                                      ? val.toFixed(2)
+                                      ? Math.round(val)
                                       : "—"}
                                   </td>
                                 );
@@ -812,7 +812,7 @@ export default function CekNilaiView() {
                             </td>
                             <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
                               {g.score > 0 ? (
-                                g.score.toFixed(2)
+                                Math.round(g.score)
                               ) : (
                                 <span className="text-xs font-medium text-slate-400">
                                   —

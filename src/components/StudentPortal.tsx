@@ -1307,7 +1307,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                             </td>
                             <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
                               {g.score > 0 ? (
-                                g.score.toFixed(2)
+                                Math.round(g.score)
                               ) : (
                                 <span className="text-xs font-medium text-slate-400">
                                   —
@@ -1383,11 +1383,11 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                           <p className="mt-1 text-xs text-slate-600">
                             Usulan perubahan:{" "}
                             <span className="font-mono font-bold tabular-nums text-slate-500 line-through">
-                              {req.currentScore.toFixed(2)}
+                              {Math.round(req.currentScore)}
                             </span>{" "}
                             →{" "}
                             <span className="font-mono font-extrabold tabular-nums text-indigo-700">
-                              {req.requestedScore.toFixed(2)}
+                              {Math.round(req.requestedScore)}
                             </span>
                           </p>
                         </div>
@@ -1535,7 +1535,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                     readOnly
                     value={
                       currentRecordedScore !== null
-                        ? currentRecordedScore.toFixed(2)
+                        ? Math.round(currentRecordedScore)
                         : "—"
                     }
                     className="w-full rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 font-mono text-sm font-bold tabular-nums text-slate-500"

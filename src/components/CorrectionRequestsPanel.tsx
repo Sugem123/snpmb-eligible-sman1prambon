@@ -291,11 +291,11 @@ export default function CorrectionRequestsPanel({
                         <span className="text-slate-300">•</span>
                         <span className="inline-flex items-center gap-1.5 font-mono font-bold tabular-nums">
                           <span className="text-slate-500">
-                            {item.currentScore.toFixed(2)}
+                            {Math.round(item.currentScore)}
                           </span>
                           <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                           <span className="text-indigo-700">
-                            {item.requestedScore.toFixed(2)}
+                            {Math.round(item.requestedScore)}
                           </span>
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] ${
