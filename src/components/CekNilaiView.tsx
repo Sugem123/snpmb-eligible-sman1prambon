@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Info,
   Loader2,
+  Lock,
   LogIn,
   RefreshCw,
   Search,
@@ -51,6 +52,8 @@ interface StudentGradeDetail {
   semesters: [number, number, number, number, number];
   averageScore: number;
   trendSlope: number;
+  gradesFinalized: boolean;
+  gradesFinalizedAt: string | null;
   subjectGrades: SubjectGradeItem[];
 }
 
@@ -559,6 +562,12 @@ export default function CekNilaiView() {
                     <span className="rounded-md border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200">
                       {studentDetail.major}
                     </span>
+                    {studentDetail.gradesFinalized && (
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                        <Lock className="h-3 w-3" />
+                        Nilai Final & Terkunci
+                      </span>
+                    )}
                   </div>
                   <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-white sm:text-2xl">
                     {studentDetail.name}

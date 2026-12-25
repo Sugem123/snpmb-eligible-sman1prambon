@@ -74,6 +74,9 @@ export interface DashboardStudentDto extends RankedStudent {
   manualEligibleOverride?: boolean;
   manualOverrideReason?: string | null;
   manualOverrideBy?: string | null;
+  gradesFinalized: boolean;
+  gradesFinalizedAt: string | null;
+  gradesFinalizedBy: string | null;
   universityChoice1Id: string | null;
   universityChoice1Name: string | null;
   universityChoice1Program: string | null;
@@ -281,6 +284,9 @@ interface MemoryStudent {
   manualEligibleOverride?: boolean;
   manualOverrideReason?: string | null;
   manualOverrideBy?: string | null;
+  gradesFinalized?: boolean;
+  gradesFinalizedAt?: string | null;
+  gradesFinalizedBy?: string | null;
   universityChoice1Id: string | null;
   universityChoice1Name: string | null;
   universityChoice1Program: string | null;
@@ -508,6 +514,9 @@ function buildMemoryDashboard(): DashboardPayload {
       manualEligibleOverride: Boolean(raw?.manualEligibleOverride),
       manualOverrideReason: raw?.manualOverrideReason ?? null,
       manualOverrideBy: raw?.manualOverrideBy ?? null,
+      gradesFinalized: Boolean(raw?.gradesFinalized),
+      gradesFinalizedAt: raw?.gradesFinalizedAt ?? null,
+      gradesFinalizedBy: raw?.gradesFinalizedBy ?? null,
       universityChoice1Id: raw?.universityChoice1Id ?? null,
       universityChoice1Name: raw?.universityChoice1Name ?? null,
       universityChoice1Program: raw?.universityChoice1Program ?? null,
@@ -892,6 +901,12 @@ export async function recalculateAndSyncSchool(
       manualEligibleOverride: Boolean(raw?.manualEligibleOverride),
       manualOverrideReason: raw?.manualOverrideReason ?? null,
       manualOverrideBy: raw?.manualOverrideBy ?? null,
+      gradesFinalized: Boolean(raw?.gradesFinalized),
+      gradesFinalizedAt:
+        raw?.gradesFinalizedAt instanceof Date
+          ? raw.gradesFinalizedAt.toISOString()
+          : (raw?.gradesFinalizedAt ?? null),
+      gradesFinalizedBy: raw?.gradesFinalizedBy ?? null,
       universityChoice1Id: raw?.universityChoice1Id ?? null,
       universityChoice1Name: raw?.universityChoice1Name ?? null,
       universityChoice1Program: raw?.universityChoice1Program ?? null,
@@ -1352,6 +1367,12 @@ export async function updateStudent(
     if (!existing) {
       throw new ApiError("Siswa tidak ditemukan.", 404);
     }
+    if (existing.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor siswa sudah difinalisasi dan dikunci. Buka kunci nilai terlebih dahulu sebelum mengubah nilai.",
+        400
+      );
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.student.update({
@@ -1452,6 +1473,12 @@ export async function setStudentDecision(
     if (!existing) {
       throw new ApiError("Siswa tidak ditemukan.", 404);
     }
+    if (existing.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor siswa sudah difinalisasi dan dikunci. Buka kunci nilai terlebih dahulu sebelum mengubah nilai.",
+        400
+      );
+    }
 
     await prisma.student.update({
       where: { id: studentId },
@@ -1490,6 +1517,12 @@ export async function deleteStudent(
     });
     if (!existing) {
       throw new ApiError("Siswa tidak ditemukan.", 404);
+    }
+    if (existing.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor siswa sudah difinalisasi dan dikunci. Buka kunci nilai terlebih dahulu sebelum mengubah nilai.",
+        400
+      );
     }
 
     await prisma.student.delete({ where: { id: studentId } });
@@ -1536,6 +1569,12 @@ export async function updateStudentGrades(
     });
     if (!existing) {
       throw new ApiError("Siswa tidak ditemukan.", 404);
+    }
+    if (existing.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor siswa sudah difinalisasi dan dikunci. Buka kunci nilai terlebih dahulu sebelum mengubah nilai.",
+        400
+      );
     }
 
     await prisma.$transaction(async (tx) => {
@@ -1927,6 +1966,12 @@ export async function createCorrectionRequest(
     });
     if (!student) {
       throw new ApiError("Data siswa tidak ditemukan.", 404);
+    }
+    if (student.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor Anda sudah difinalisasi dan dikunci. Hubungi Admin/Panitia SNBP apabila perlu membuka kunci nilai.",
+        400
+      );
     }
 
     const existingGrade = student.subjectGrades.find(
@@ -2492,6 +2537,12 @@ export async function updateStudentUniversityChoices(
     });
     if (!existing) {
       throw new ApiError("Siswa tidak ditemukan.", 404);
+    }
+    if (existing.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor siswa sudah difinalisasi dan dikunci. Buka kunci nilai terlebih dahulu sebelum mengubah nilai.",
+        400
+      );
     }
 
     await prisma.student.update({
@@ -3700,6 +3751,11 @@ export async function exportFullBackup(
           manualEligibleOverride: s.manualEligibleOverride,
           manualOverrideReason: s.manualOverrideReason,
           manualOverrideBy: s.manualOverrideBy,
+          gradesFinalized: s.gradesFinalized,
+          gradesFinalizedAt: s.gradesFinalizedAt
+            ? s.gradesFinalizedAt.toISOString()
+            : null,
+          gradesFinalizedBy: s.gradesFinalizedBy,
           universityChoice1Id: s.universityChoice1Id,
           universityChoice1Name: s.universityChoice1Name,
           universityChoice1Program: s.universityChoice1Program,
@@ -3839,6 +3895,9 @@ export async function exportFullBackup(
             manualEligibleOverride: Boolean(s.manualEligibleOverride),
             manualOverrideReason: s.manualOverrideReason ?? null,
             manualOverrideBy: s.manualOverrideBy ?? null,
+            gradesFinalized: Boolean(s.gradesFinalized),
+            gradesFinalizedAt: s.gradesFinalizedAt ?? null,
+            gradesFinalizedBy: s.gradesFinalizedBy ?? null,
             universityChoice1Id: s.universityChoice1Id,
             universityChoice1Name: s.universityChoice1Name,
             universityChoice1Program: s.universityChoice1Program,
@@ -3971,6 +4030,9 @@ export async function restoreFullBackup(
               manualEligibleOverride: Boolean(s.manualEligibleOverride),
               manualOverrideReason: s.manualOverrideReason ?? null,
               manualOverrideBy: s.manualOverrideBy ?? null,
+              gradesFinalized: Boolean(s.gradesFinalized),
+              gradesFinalizedAt: parseOptionalDate(s.gradesFinalizedAt),
+              gradesFinalizedBy: s.gradesFinalizedBy ?? null,
               universityChoice1Id: s.universityChoice1Id ?? null,
               universityChoice1Name: s.universityChoice1Name ?? null,
               universityChoice1Program: s.universityChoice1Program ?? null,
@@ -4149,6 +4211,9 @@ export async function restoreFullBackup(
         manualEligibleOverride: Boolean(s.manualEligibleOverride),
         manualOverrideReason: s.manualOverrideReason ?? null,
         manualOverrideBy: s.manualOverrideBy ?? null,
+        gradesFinalized: Boolean(s.gradesFinalized),
+        gradesFinalizedAt: s.gradesFinalizedAt ?? null,
+        gradesFinalizedBy: s.gradesFinalizedBy ?? null,
         universityChoice1Id: s.universityChoice1Id ?? null,
         universityChoice1Name: s.universityChoice1Name ?? null,
         universityChoice1Program: s.universityChoice1Program ?? null,
@@ -4212,6 +4277,104 @@ export async function restoreFullBackup(
         },
         dashboard: buildMemoryDashboard(),
       };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export async function setStudentGradesFinalized(
+  studentId: string,
+  finalized: boolean,
+  actorName: string,
+  options?: { isStudentSelf?: boolean }
+): Promise<DashboardPayload> {
+  const isStudentSelf = Boolean(options?.isStudentSelf);
+  if (isStudentSelf && !finalized) {
+    throw new ApiError(
+      "Siswa tidak dapat membuka kunci nilai yang sudah difinalisasi. Hubungi Admin atau Panitia SNBP.",
+      403
+    );
+  }
+
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      include: {
+        subjectGrades: { select: { id: true } },
+        correctionRequests: {
+          where: { status: "PENDING" },
+          select: { id: true },
+        },
+      },
+    });
+    if (!student) {
+      throw new ApiError("Data siswa tidak ditemukan.", 404);
+    }
+
+    if (finalized) {
+      if (student.subjectGrades.length === 0) {
+        throw new ApiError(
+          "Belum ada nilai rapor yang tercatat sehingga belum dapat difinalisasi.",
+          400
+        );
+      }
+      if (isStudentSelf && student.correctionRequests.length > 0) {
+        throw new ApiError(
+          "Masih ada pengajuan pembetulan nilai yang menunggu verifikasi Panitia. Tunggu hingga selesai sebelum finalisasi nilai.",
+          400
+        );
+      }
+    }
+
+    await prisma.student.update({
+      where: { id: studentId },
+      data: finalized
+        ? {
+            gradesFinalized: true,
+            gradesFinalizedAt: new Date(),
+            gradesFinalizedBy: actorName,
+          }
+        : {
+            gradesFinalized: false,
+            gradesFinalizedAt: null,
+            gradesFinalizedBy: null,
+          },
+    });
+
+    return await recalculateAndSyncSchool(student.schoolId);
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const student = store.students.find((s) => s.id === studentId);
+      if (!student) {
+        throw new ApiError("Data siswa tidak ditemukan.", 404);
+      }
+      if (finalized) {
+        if (student.subjectGrades.length === 0) {
+          throw new ApiError(
+            "Belum ada nilai rapor yang tercatat sehingga belum dapat difinalisasi.",
+            400
+          );
+        }
+        const hasPendingCorr = store.correctionRequests.some(
+          (c) => c.studentId === studentId && c.status === "PENDING"
+        );
+        if (isStudentSelf && hasPendingCorr) {
+          throw new ApiError(
+            "Masih ada pengajuan pembetulan nilai yang menunggu verifikasi Panitia. Tunggu hingga selesai sebelum finalisasi nilai.",
+            400
+          );
+        }
+        student.gradesFinalized = true;
+        student.gradesFinalizedAt = new Date().toISOString();
+        student.gradesFinalizedBy = actorName;
+      } else {
+        student.gradesFinalized = false;
+        student.gradesFinalizedAt = null;
+        student.gradesFinalizedBy = null;
+      }
+      return buildMemoryDashboard();
     }
     handlePrismaKnownError(error);
   }

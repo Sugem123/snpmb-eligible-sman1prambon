@@ -12,6 +12,7 @@ import {
   GraduationCap,
   Info,
   Loader2,
+  Lock,
   LogOut,
   RefreshCw,
   Send,
@@ -109,6 +110,12 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
   const [corrReason, setCorrReason] = useState<string>("");
   const [isSubmittingCorr, setIsSubmittingCorr] = useState(false);
   const [corrError, setCorrError] = useState<string | null>(null);
+
+  // Student grade verification & finalization state
+  const [showFinalizeModal, setShowFinalizeModal] = useState(false);
+  const [finalizeChecked, setFinalizeChecked] = useState(false);
+  const [isFinalizingGrades, setIsFinalizingGrades] = useState(false);
+  const [finalizeError, setFinalizeError] = useState<string | null>(null);
 
   // Student eligibility accept / decline-request state
   const [showDeclineModal, setShowDeclineModal] = useState(false);
@@ -272,6 +279,42 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
     const list = data?.declineRequests ?? [];
     return list.find((r) => r.status === "PENDING") ?? null;
   }, [data?.declineRequests]);
+
+  const hasPendingCorrection = useMemo(
+    () => (data?.correctionRequests ?? []).some((r) => r.status === "PENDING"),
+    [data?.correctionRequests]
+  );
+
+  const handleFinalizeGrades = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!finalizeChecked || isFinalizingGrades) return;
+    setIsFinalizingGrades(true);
+    setFinalizeError(null);
+    try {
+      const res = await fetch("/api/student/finalize-grades", {
+        method: "POST",
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        portal?: StudentPortalPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.portal) {
+        setFinalizeError(body.error ?? "Gagal memfinalisasi nilai rapor.");
+        return;
+      }
+      setData(body.portal);
+      setShowFinalizeModal(false);
+      setFinalizeChecked(false);
+      showToast(
+        "success",
+        "Verifikasi berhasil! Nilai rapor Anda telah difinalisasi dan dikunci."
+      );
+    } catch {
+      setFinalizeError("Gagal menghubungi server.");
+    } finally {
+      setIsFinalizingGrades(false);
+    }
+  };
 
   const handleAcceptEligible = async () => {
     if (isSubmittingDecision) return;
@@ -959,32 +1002,126 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
               </div>
             </section>
 
-            {/* 3. Cek Nilai Rapor S1-S5 (Read-Only) */}
+            {/* 3. Verifikasi & Cek Nilai Rapor S1-S5 */}
             <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-soft">
               <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
-                    <BookOpen className="h-4 w-4" />
+                  <div
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ring-1 ${
+                      student.gradesFinalized
+                        ? "bg-emerald-50 text-emerald-600 ring-emerald-200"
+                        : "bg-indigo-50 text-indigo-600 ring-indigo-100"
+                    }`}
+                  >
+                    {student.gradesFinalized ? (
+                      <Lock className="h-4 w-4" />
+                    ) : (
+                      <BookOpen className="h-4 w-4" />
+                    )}
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                      Cek Rincian Nilai Rapor Semester 1–5 (Hanya Baca)
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 sm:text-base">
+                        Verifikasi & Rincian Nilai Rapor Semester 1–5
+                      </h3>
+                      {student.gradesFinalized ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          <Lock className="h-3 w-3" />
+                          Nilai Final & Terkunci
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700">
+                          <Clock className="h-3 w-3" />
+                          Menunggu Verifikasi Anda
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-slate-500">
-                      Periksa kesesuaian nilai rapor fisik Anda. Jika ditemukan
-                      selisih, klik <strong>Ajukan Pembetulan</strong>.
+                      {student.gradesFinalized
+                        ? "Seluruh nilai rapor Anda telah diverifikasi dan dikunci."
+                        : "Periksa kesesuaian nilai rapor fisik Anda. Jika ada selisih klik Ajukan Pembetulan; jika sudah sesuai klik Finalisasi."}
                     </p>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => openCorrectionFor(activeSem)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-                >
-                  <FileEdit className="h-3.5 w-3.5" />
-                  Ajukan Pembetulan Nilai
-                </button>
+                {!student.gradesFinalized && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openCorrectionFor(activeSem)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      <FileEdit className="h-3.5 w-3.5" />
+                      Ajukan Pembetulan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        hasPendingCorrection ||
+                        student.subjectGrades.length === 0
+                      }
+                      onClick={() => {
+                        setFinalizeChecked(false);
+                        setFinalizeError(null);
+                        setShowFinalizeModal(true);
+                      }}
+                      title={
+                        hasPendingCorrection
+                          ? "Selesaikan pengajuan pembetulan nilai yang masih pending terlebih dahulu"
+                          : "Finalisasi dan kunci nilai rapor Anda"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      Finalisasi & Kunci Nilai
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Verifikasi & Finalisasi Status Banner */}
+              <div className="border-b border-slate-100 px-5 py-3.5 sm:px-6">
+                {student.gradesFinalized ? (
+                  <div className="flex flex-col justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-900 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <div>
+                        <p className="font-bold text-emerald-900">
+                          Nilai Rapor Terverifikasi & Terkunci (Final)
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-emerald-800/90">
+                          {student.gradesFinalizedAt
+                            ? `Difinalisasi pada ${formatDateTime(student.gradesFinalizedAt)}`
+                            : "Sudah difinalisasi"}
+                          {student.gradesFinalizedBy
+                            ? ` oleh ${student.gradesFinalizedBy}`
+                            : ""}
+                          . Hubungi Admin atau Panitia SNBP apabila memerlukan pembukaan kunci nilai.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 rounded-xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2.5">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                      <div>
+                        <p className="font-bold text-slate-900">
+                          Verifikasi Kesesuaian Nilai Rapor
+                        </p>
+                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
+                          {hasPendingCorrection ? (
+                            <span className="font-semibold text-amber-700">
+                              Anda masih memiliki pengajuan pembetulan nilai yang sedang diproses Panitia. Tombol Finalisasi akan aktif setelah semua pengajuan selesai diverifikasi.
+                            </span>
+                          ) : (
+                            "Periksa seluruh nilai rapor dari Semester 1 hingga Semester 5 di bawah ini. Apabila semua nilai sudah sesuai dengan buku rapor asli, silakan klik tombol Finalisasi & Kunci Nilai."
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Semester Tabs */}
@@ -1048,16 +1185,23 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                               {g.score.toFixed(2)}
                             </td>
                             <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openCorrectionFor(activeSem, g.subjectName)
-                                }
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50"
-                              >
-                                <FileEdit className="h-3 w-3" />
-                                Ajukan Pembetulan
-                              </button>
+                              {student.gradesFinalized ? (
+                                <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                                  <Lock className="h-3 w-3" />
+                                  Terkunci
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openCorrectionFor(activeSem, g.subjectName)
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50"
+                                >
+                                  <FileEdit className="h-3 w-3" />
+                                  Ajukan Pembetulan
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -1414,6 +1558,119 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                     <Send className="h-4 w-4" />
                   )}
                   Kirim Pengajuan Tolak
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Konfirmasi Finalisasi & Kunci Nilai */}
+      {showFinalizeModal && student && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+          <div className="animate-modal-in w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 bg-emerald-50/70 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+                  <Lock className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Finalisasi & Kunci Nilai Rapor
+                  </h3>
+                  <p className="text-[11px] text-slate-600">
+                    Pastikan seluruh nilai Semester 1–5 sudah sesuai rapor asli
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFinalizeModal(false)}
+                disabled={isFinalizingGrades}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleFinalizeGrades} className="space-y-4 p-6">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs">
+                <div>
+                  <span className="text-[11px] text-slate-500">Nama Siswa</span>
+                  <p className="font-bold text-slate-900">{student.name}</p>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-500">Kelas / Peminatan</span>
+                  <p className="font-bold text-slate-900">
+                    {student.className ?? "—"} • {student.major}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-500">Rerata Nilai S1–S5</span>
+                  <p className="font-mono text-sm font-extrabold text-indigo-700">
+                    {student.averageScore > 0
+                      ? student.averageScore.toFixed(2)
+                      : "—"}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[11px] text-slate-500">Total Entri Mapel</span>
+                  <p className="font-mono text-sm font-extrabold text-slate-900">
+                    {student.subjectGrades.length} nilai
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 text-xs text-amber-900">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <p className="leading-relaxed">
+                  Setelah difinalisasi, <strong>nilai rapor Anda akan dikunci</strong> dan tombol pengajuan pembetulan nilai akan dinonaktifkan. Pembukaan kunci hanya dapat dilakukan oleh Admin atau Panitia SNBP.
+                </p>
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50/30">
+                <input
+                  type="checkbox"
+                  checked={finalizeChecked}
+                  onChange={(e) => setFinalizeChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                />
+                <span className="leading-relaxed">
+                  Saya menyatakan telah memeriksa seluruh nilai rapor Semester 1–5 dan memastikan seluruh nilai <strong>sudah sesuai dengan buku rapor asli</strong>.
+                </span>
+              </label>
+
+              {finalizeError && (
+                <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{finalizeError}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowFinalizeModal(false)}
+                  disabled={isFinalizingGrades}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={!finalizeChecked || isFinalizingGrades}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
+                >
+                  {isFinalizingGrades ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Mengunci Nilai...
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-4 w-4" />
+                      Finalisasi & Kunci Nilai
+                    </>
+                  )}
                 </button>
               </div>
             </form>

@@ -50,6 +50,8 @@ export async function GET(req: Request) {
             semesters: student.semesters,
             averageScore: student.averageScore,
             trendSlope: student.trendSlope,
+            gradesFinalized: student.gradesFinalized,
+            gradesFinalizedAt: student.gradesFinalizedAt,
             subjectGrades: sortedSubjectGrades,
           },
         },

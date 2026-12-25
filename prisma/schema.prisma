@@ -82,6 +82,9 @@ model Student {
   manualEligibleOverride   Boolean                  @default(false)
   manualOverrideReason     String?
   manualOverrideBy         String?
+  gradesFinalized          Boolean                  @default(false)
+  gradesFinalizedAt        DateTime?
+  gradesFinalizedBy        String?
   universityChoice1Id      String?
   universityChoice1Name    String?
   universityChoice1Program String?

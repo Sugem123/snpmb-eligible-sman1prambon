@@ -6,6 +6,8 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  Lock,
+  LockOpen,
   Search,
   Trash2,
   TrendingDown,
@@ -29,6 +31,7 @@ interface RankingTableProps {
   onEditGrades: (student: DashboardStudentDto) => void;
   onViewTrend: (student: DashboardStudentDto) => void;
   onConfirmDecision: (student: DashboardStudentDto) => void;
+  onToggleGradeLock: (student: DashboardStudentDto) => void;
   onRequestDelete: (student: DashboardStudentDto) => void;
 }
 
@@ -114,6 +117,7 @@ export default function RankingTable({
   onEditGrades,
   onViewTrend,
   onConfirmDecision,
+  onToggleGradeLock,
   onRequestDelete,
 }: RankingTableProps) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -613,6 +617,19 @@ export default function RankingTable({
                               : "Menunggu konfirmasi"}
                           </span>
                         )}
+                        {student.gradesFinalized && (
+                          <span
+                            title={
+                              student.gradesFinalizedBy
+                                ? `Difinalisasi oleh ${student.gradesFinalizedBy}`
+                                : "Nilai rapor sudah final & terkunci"
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700"
+                          >
+                            <Lock className="h-2.5 w-2.5" />
+                            Nilai Final
+                          </span>
+                        )}
                       </div>
                     </td>
 
@@ -635,6 +652,26 @@ export default function RankingTable({
                             <UserCheck className="h-4 w-4" />
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => onToggleGradeLock(student)}
+                          title={
+                            student.gradesFinalized
+                              ? "Buka Kunci Finalisasi Nilai"
+                              : "Kunci / Finalisasi Nilai Siswa"
+                          }
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                            student.gradesFinalized
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-700"
+                              : "border-slate-200 bg-white text-slate-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                          }`}
+                        >
+                          {student.gradesFinalized ? (
+                            <Lock className="h-4 w-4" />
+                          ) : (
+                            <LockOpen className="h-4 w-4" />
+                          )}
+                        </button>
                         <button
                           type="button"
                           onClick={() => onEditGrades(student)}

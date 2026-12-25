@@ -333,6 +333,38 @@ export default function SnpmbDashboard({
     }
   };
 
+  const handleToggleGradeLock = async (student: DashboardStudentDto) => {
+    const nextFinalized = !student.gradesFinalized;
+    try {
+      const res = await fetch(`/api/students/${student.id}/finalize-grades`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ finalized: nextFinalized }),
+      });
+
+      if (!res.ok) {
+        const errMsg = await parseErrorMessage(
+          res,
+          "Gagal mengubah status kunci nilai siswa."
+        );
+        pushToast("error", "Gagal mengubah kunci nilai", errMsg);
+        return;
+      }
+
+      const updated = (await res.json()) as DashboardPayload;
+      setDashboard(updated);
+      pushToast(
+        "success",
+        nextFinalized ? "Nilai siswa dikunci (Final)" : "Kunci nilai siswa dibuka",
+        nextFinalized
+          ? `Nilai rapor ${student.name} telah difinalisasi dan dikunci.`
+          : `Nilai rapor ${student.name} sekarang dapat diubah/diajukan pembetulan kembali.`
+      );
+    } catch {
+      pushToast("error", "Kesalahan jaringan", "Gagal menghubungi server.");
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingStudent || isDeletingStudent) return;
     setIsDeletingStudent(true);
@@ -1019,6 +1051,9 @@ export default function SnpmbDashboard({
                     onEditGrades={(student) => setEditingStudent(student)}
                     onViewTrend={(student) => setTrendStudent(student)}
                     onConfirmDecision={(student) => setDecisionStudent(student)}
+                    onToggleGradeLock={(student) =>
+                      void handleToggleGradeLock(student)
+                    }
                     onRequestDelete={(student) => setDeletingStudent(student)}
                   />
                 </>
