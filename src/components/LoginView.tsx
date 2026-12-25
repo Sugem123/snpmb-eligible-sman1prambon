@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   GraduationCap,
   KeyRound,
   Loader2,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -25,41 +26,6 @@ interface LoginResponseBody {
   error?: string;
 }
 
-interface DemoAccount {
-  label: string;
-  sublabel: string;
-  username: string;
-  password: string;
-  badge: string;
-  badgeStyle: string;
-}
-
-interface DemoStudentSample {
-  nisn: string;
-  name: string;
-  className: string | null;
-  major: string;
-}
-
-const DEFAULT_STAFF_DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    label: "Admin Sekolah",
-    sublabel: "Kelola penuh, kuota & akun",
-    username: "admin",
-    password: "admin123",
-    badge: "ADMIN",
-    badgeStyle: "bg-indigo-100 text-indigo-700 border-indigo-200",
-  },
-  {
-    label: "Panitia SNBP",
-    sublabel: "Pemeringkatan, konfirmasi & koreksi",
-    username: "panitia",
-    password: "panitia123",
-    badge: "PANITIA",
-    badgeStyle: "bg-sky-100 text-sky-700 border-sky-200",
-  },
-];
-
 export default function LoginView({
   storageMode,
   onLoginSuccess,
@@ -68,64 +34,6 @@ export default function LoginView({
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [eligibleSample, setEligibleSample] =
-    useState<DemoStudentSample | null>(null);
-  const [reserveSample, setReserveSample] =
-    useState<DemoStudentSample | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth/demo-accounts", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            eligible?: DemoStudentSample | null;
-            reserve?: DemoStudentSample | null;
-          } | null
-        ) => {
-          if (!active || !data) return;
-          if (data.eligible) setEligibleSample(data.eligible);
-          if (data.reserve) setReserveSample(data.reserve);
-        }
-      )
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const demoAccounts = useMemo<DemoAccount[]>(() => {
-    const eligNisn = eligibleSample?.nisn ?? "0086820475";
-    const eligSub = eligibleSample
-      ? `NISN ${eligibleSample.nisn}${eligibleSample.className ? ` • ${eligibleSample.className}` : ""}`
-      : `NISN ${eligNisn}`;
-
-    const resNisn = reserveSample?.nisn ?? "0086820475";
-    const resSub = reserveSample
-      ? `NISN ${reserveSample.nisn}${reserveSample.className ? ` • ${reserveSample.className}` : ""}`
-      : "Memuat NISN cadangan...";
-
-    return [
-      ...DEFAULT_STAFF_DEMO_ACCOUNTS,
-      {
-        label: "Siswa Eligible",
-        sublabel: eligSub,
-        username: eligNisn,
-        password: "siswa123",
-        badge: "ELIGIBLE",
-        badgeStyle: "bg-emerald-100 text-emerald-700 border-emerald-200",
-      },
-      {
-        label: "Siswa Cadangan",
-        sublabel: resSub,
-        username: resNisn,
-        password: "siswa123",
-        badge: "CADANGAN",
-        badgeStyle: "bg-slate-100 text-slate-700 border-slate-200",
-      },
-    ];
-  }, [eligibleSample, reserveSample]);
 
   const performLogin = async (u: string, p: string) => {
     setIsSubmitting(true);
@@ -157,13 +65,6 @@ export default function LoginView({
     e.preventDefault();
     if (!username.trim() || !password || isSubmitting) return;
     await performLogin(username, password);
-  };
-
-  const handleDemoLogin = async (demo: DemoAccount) => {
-    if (isSubmitting) return;
-    setUsername(demo.username);
-    setPassword(demo.password);
-    await performLogin(demo.username, demo.password);
   };
 
   return (
@@ -261,7 +162,7 @@ export default function LoginView({
           </div>
         </div>
 
-        {/* Right Login Form & Quick Demo Access */}
+        {/* Right Login Form */}
         <div className="flex flex-col justify-center p-8 lg:col-span-7 lg:p-10">
           <div className="mb-6">
             <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
@@ -294,7 +195,7 @@ export default function LoginView({
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={`Contoh: admin, panitia, atau ${eligibleSample?.nisn ?? "0086820475"}`}
+                placeholder="Masukkan username atau NISN siswa"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm font-medium text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 required
               />
@@ -341,43 +242,27 @@ export default function LoginView({
             </button>
           </form>
 
-          {/* Akses Cepat Demo */}
+          {/* Cek Nilai Langsung Tanpa Login */}
           <div className="mt-7 border-t border-slate-200/80 pt-6">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
-                <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-                Akses Cepat Demo (1-Klik)
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Langsung masuk sesuai peran
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {demoAccounts.map((demo) => (
-                <button
-                  key={demo.username}
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void handleDemoLogin(demo)}
-                  className="group flex items-center justify-between rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50 disabled:opacity-50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-800 group-hover:text-indigo-700">
-                      {demo.label}
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">
-                      {demo.sublabel}
-                    </p>
-                  </div>
-                  <span
-                    className={`ml-2 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${demo.badgeStyle}`}
-                  >
-                    {demo.badge}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <Link
+              href="/ceknilai"
+              className="group flex items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-3.5 transition hover:border-indigo-300 hover:bg-indigo-50"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+                  <BookOpen className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-700">
+                    Cek Langsung Nilai Rapor Siswa
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-600">
+                    Lihat nilai rapor tanpa login. Pengajuan pembetulan nilai tetap memerlukan login.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-hover:translate-x-0.5" />
+            </Link>
           </div>
         </div>
       </div>
