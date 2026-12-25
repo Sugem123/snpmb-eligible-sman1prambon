@@ -1094,43 +1094,45 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                   </div>
                 </div>
 
-                <div className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft">
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-                      <Award className="h-4 w-4 text-amber-500" />
-                      Poin Prestasi (Top 3)
-                    </h4>
-                    <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-amber-700">
-                      {student.achievementPoints.toFixed(0)} pt
-                    </span>
-                  </div>
-                  <div className="mt-3 space-y-2">
-                    {student.achievements.length === 0 ? (
-                      <p className="text-xs text-slate-400">
-                        Belum ada prestasi yang tercatat di sistem.
-                      </p>
-                    ) : (
-                      student.achievements.slice(0, 4).map((a, idx) => (
-                        <div
-                          key={a.id ?? idx}
-                          className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs"
-                        >
-                          <div className="min-w-0 pr-2">
-                            <p className="truncate font-semibold text-slate-800">
-                              {a.title}
-                            </p>
-                            <p className="text-[10px] text-slate-500">
-                              Tingkat {a.level}
-                            </p>
+                {data.school.showEligibilityToStudents && (
+                  <div className="flex-1 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft">
+                    <div className="flex items-center justify-between">
+                      <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                        <Award className="h-4 w-4 text-amber-500" />
+                        Poin Prestasi (Top 3)
+                      </h4>
+                      <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-xs font-bold tabular-nums text-amber-700">
+                        {student.achievementPoints.toFixed(0)} pt
+                      </span>
+                    </div>
+                    <div className="mt-3 space-y-2">
+                      {student.achievements.length === 0 ? (
+                        <p className="text-xs text-slate-400">
+                          Belum ada prestasi yang tercatat di sistem.
+                        </p>
+                      ) : (
+                        student.achievements.slice(0, 4).map((a, idx) => (
+                          <div
+                            key={a.id ?? idx}
+                            className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0 pr-2">
+                              <p className="truncate font-semibold text-slate-800">
+                                {a.title}
+                              </p>
+                              <p className="text-[10px] text-slate-500">
+                                Tingkat {a.level}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-amber-700">
+                              +{a.points}
+                            </span>
                           </div>
-                          <span className="shrink-0 font-mono text-xs font-bold tabular-nums text-amber-700">
-                            +{a.points}
-                          </span>
-                        </div>
-                      ))
-                    )}
+                        ))
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </section>
 
