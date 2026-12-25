@@ -2850,8 +2850,9 @@ export async function importLedgerFromExcel(
             data: {
               name: item.name,
               ...(item.nis ? { nis: item.nis } : {}),
-              ...(item.className ? { className: item.className } : {}),
-              major: item.major,
+              ...(item.className
+                ? { className: item.className, major: item.major }
+                : {}),
               hasValidNisn: item.hasValidNisn,
             },
           })
@@ -2889,9 +2890,11 @@ export async function importLedgerFromExcel(
       }
     }
 
-    // 5. Collect affected semesters & flatten all grades for bulk insert
-    const affectedSemesters = new Set<number>();
-    const affectedStudentIds: string[] = [];
+    // 5. Flatten all grades & group by (semester, subjectName) for surgical merge/upsert
+    const studentIdsBySemSubject = new Map<
+      string,
+      { semester: number; subjectName: string; studentIds: Set<string> }
+    >();
     const allGradeRows: {
       studentId: string;
       semester: number;
@@ -2902,29 +2905,42 @@ export async function importLedgerFromExcel(
     for (const item of parsedStudents) {
       const studentId = idByNisn.get(item.nisn);
       if (!studentId) continue;
-      affectedStudentIds.push(studentId);
       for (const g of item.subjectGrades) {
-        affectedSemesters.add(g.semester);
         allGradeRows.push({
           studentId,
           semester: g.semester,
           subjectName: g.subjectName,
           score: g.score,
         });
+        const key = `${g.semester}::${g.subjectName}`;
+        let group = studentIdsBySemSubject.get(key);
+        if (!group) {
+          group = {
+            semester: g.semester,
+            subjectName: g.subjectName,
+            studentIds: new Set<string>(),
+          };
+          studentIdsBySemSubject.set(key, group);
+        }
+        group.studentIds.add(studentId);
       }
     }
 
-    // Delete existing grades only for affected students & semesters (if not already wiped)
-    if (!replaceExisting && affectedStudentIds.length > 0 && affectedSemesters.size > 0) {
-      const semList = Array.from(affectedSemesters);
-      for (let i = 0; i < affectedStudentIds.length; i += 200) {
-        const idChunk = affectedStudentIds.slice(i, i + 200);
-        await prisma.subjectGrade.deleteMany({
-          where: {
-            studentId: { in: idChunk },
-            semester: { in: semList },
-          },
-        });
+    // Surgical upsert: when not replacing all data, ONLY remove existing rows for the exact
+    // (studentId, semester, subjectName) cells present in the uploaded file so other subjects stay untouched!
+    if (!replaceExisting && studentIdsBySemSubject.size > 0) {
+      for (const group of studentIdsBySemSubject.values()) {
+        const ids = Array.from(group.studentIds);
+        for (let i = 0; i < ids.length; i += 500) {
+          const idChunk = ids.slice(i, i + 500);
+          await prisma.subjectGrade.deleteMany({
+            where: {
+              studentId: { in: idChunk },
+              semester: group.semester,
+              subjectName: group.subjectName,
+            },
+          });
+        }
       }
     }
 
@@ -3037,13 +3053,22 @@ export async function importLedgerFromExcel(
           updatedCount += 1;
           existing.name = item.name;
           if (item.nis) existing.nis = item.nis;
-          if (item.className) existing.className = item.className;
-          existing.major = item.major;
+          if (item.className) {
+            existing.className = item.className;
+            existing.major = item.major;
+          }
           existing.hasValidNisn = item.hasValidNisn;
 
-          const importedSems = new Set(item.subjectGrades.map((g) => g.semester));
+          const importedKeys = new Set(
+            item.subjectGrades.map(
+              (g) => `${g.semester}::${g.subjectName.toLowerCase()}`
+            )
+          );
           existing.subjectGrades = existing.subjectGrades.filter(
-            (g) => !importedSems.has(g.semester)
+            (g) =>
+              !importedKeys.has(
+                `${g.semester}::${g.subjectName.toLowerCase()}`
+              )
           );
           for (const g of item.subjectGrades) {
             gradesImportedCount += 1;
