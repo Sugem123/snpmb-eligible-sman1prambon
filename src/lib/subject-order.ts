@@ -56,18 +56,18 @@ export function getEraporSubjectOrder(
     if (norm.startsWith("seni")) return 80; // Wajib 8
     if (norm.includes("bahasa daerah") || norm.includes("bahasa jawa")) return 90; // Wajib 9
 
-    // Kelompok Mata Pelajaran Pilihan
-    if (norm === "bahasa inggris tingkat lanjut") return 110; // Pilihan 1
-    if (norm === "matematika tingkat lanjut") return 111; // Pilihan 1
-    if (norm === "sejarah tingkat lanjut") return 112; // Pilihan 1
-    if (norm === "informatika") return 113; // Pilihan 1
-    if (norm === "biologi") return 120; // Pilihan 2
-    if (norm === "geografi") return 121; // Pilihan 2
-    if (norm === "fisika") return 130; // Pilihan 3
-    if (norm === "sosiologi") return 131; // Pilihan 3
-    if (norm === "kimia") return 140; // Pilihan 4
-    if (norm === "ekonomi") return 141; // Pilihan 4
-    if (norm.startsWith("prakarya")) return 150; // Pilihan 5
+    // Kelompok Mata Pelajaran Pilihan (disamakan untuk Semester 3, 4, dan 5)
+    if (norm === "bahasa inggris tingkat lanjut") return 110;
+    if (norm === "matematika tingkat lanjut") return 111;
+    if (norm === "informatika") return 112;
+    if (norm === "fisika") return 120;
+    if (norm === "sosiologi") return 121;
+    if (norm === "kimia") return 130;
+    if (norm === "geografi") return 131;
+    if (norm === "ekonomi") return 139;
+    if (norm === "biologi") return 140;
+    if (norm === "sejarah tingkat lanjut") return 141;
+    if (norm.startsWith("prakarya")) return 150;
     return 900;
   }
 
@@ -113,14 +113,14 @@ export function getEraporSubjectOrder(
   if (norm.includes("bahasa daerah") || norm.includes("bahasa jawa")) return 90;
   if (norm === "bahasa inggris tingkat lanjut") return 110;
   if (norm === "matematika tingkat lanjut") return 111;
-  if (norm === "sejarah tingkat lanjut") return 112;
-  if (norm === "informatika") return 113;
-  if (norm === "biologi") return 120;
-  if (norm === "fisika") return 121;
-  if (norm === "kimia") return 122;
-  if (norm === "geografi") return 123;
-  if (norm === "sosiologi") return 124;
-  if (norm === "ekonomi") return 125;
+  if (norm === "informatika") return 112;
+  if (norm === "fisika") return 120;
+  if (norm === "sosiologi") return 121;
+  if (norm === "kimia") return 130;
+  if (norm === "geografi") return 131;
+  if (norm === "ekonomi") return 139;
+  if (norm === "biologi") return 140;
+  if (norm === "sejarah tingkat lanjut") return 141;
   if (norm.startsWith("prakarya")) return 150;
   return 900;
 }

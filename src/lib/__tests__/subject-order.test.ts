@@ -51,9 +51,9 @@ describe("sortSubjectGradesByErapor", () => {
       "Sejarah",
       "Muatan Lokal Bahasa Daerah",
       "Matematika Tingkat Lanjut",
-      "Biologi",
       "Fisika",
       "Kimia",
+      "Biologi",
       "Prakarya dan Kewirausahaan",
     ]);
   });
