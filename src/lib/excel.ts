@@ -61,6 +61,8 @@ export const MAPEL_CODE_MAP: Readonly<Record<string, string>> = {
   ANT: "Antropologi",
   PDK: "Prakarya dan Kewirausahaan",
   PKWU: "Prakarya dan Kewirausahaan",
+  PRK: "Prakarya dan Kewirausahaan",
+  PRAKARYA: "Prakarya dan Kewirausahaan",
   // Terpadu & Lainnya
   IPA: "Ilmu Pengetahuan Alam (Terpadu)",
   IPS: "Ilmu Pengetahuan Sosial (Terpadu)",
@@ -1018,6 +1020,7 @@ export function generateERaporLedgerTemplateXlsx(): Uint8Array {
     "GEO",
     "SOS",
     "EKO",
+    "PKWU",
   ];
 
   for (let sem = 1; sem <= 5; sem++) {
@@ -1118,6 +1121,7 @@ export function generateERaporLedgerTemplateXlsx(): Uint8Array {
               "",
               "",
               "",
+              90,
               0,
               0,
               0,
@@ -1145,6 +1149,7 @@ export function generateERaporLedgerTemplateXlsx(): Uint8Array {
               91,
               92,
               93,
+              91,
               0,
               1,
               0,

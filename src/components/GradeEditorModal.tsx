@@ -61,6 +61,7 @@ const COMMON_SUBJECTS = [
   "Sosiologi",
   "Sejarah",
   "Informatika",
+  "Prakarya dan Kewirausahaan",
   "Pendidikan Pancasila",
   "Pendidikan Agama",
 ];

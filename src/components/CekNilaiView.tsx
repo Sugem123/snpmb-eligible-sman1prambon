@@ -805,7 +805,13 @@ export default function CekNilaiView() {
                               {g.subjectName}
                             </td>
                             <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
-                              {g.score.toFixed(2)}
+                              {g.score > 0 ? (
+                                g.score.toFixed(2)
+                              ) : (
+                                <span className="text-xs font-medium text-slate-400">
+                                  —
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
