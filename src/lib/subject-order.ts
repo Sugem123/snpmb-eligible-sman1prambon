@@ -92,9 +92,9 @@ export function getEraporSubjectOrder(
     if (norm === "sosiologi") return 121; // Pilihan 2
     if (norm === "kimia") return 130; // Pilihan 3
     if (norm === "geografi") return 131; // Pilihan 3
+    if (norm === "ekonomi") return 139; // Pilihan 3/4 (sebelum Sejarah TL di cetak e-Rapor XII 10)
     if (norm === "biologi") return 140; // Pilihan 4
     if (norm === "sejarah tingkat lanjut") return 141; // Pilihan 4
-    if (norm === "ekonomi") return 142; // Pilihan 4
     if (norm.startsWith("prakarya")) return 150; // Pilihan 5
     return 900;
   }
@@ -135,6 +135,53 @@ export function sortSubjectGradesByErapor<
     if (orderA !== orderB) return orderA - orderB;
     return a.subjectName.localeCompare(b.subjectName, "id");
   });
+}
+
+export type EraporSubjectGroup = "NONE" | "WAJIB" | "PILIHAN";
+
+/**
+ * Mengelompokkan mapel sesuai struktur e-Rapor:
+ * - Semester 1 & 2 (Kelas X): Tanpa kelompok ("NONE")
+ * - Semester 3, 4, 5 (Kelas XI & XII): "WAJIB" dan "PILIHAN"
+ */
+export function getEraporSubjectGroup(
+  semester: number,
+  subjectName: string
+): EraporSubjectGroup {
+  if (semester === 1 || semester === 2) return "NONE";
+  const order = getEraporSubjectOrder(semester, subjectName);
+  return order < 100 ? "WAJIB" : "PILIHAN";
+}
+
+export function groupSubjectGradesForSemester<
+  T extends { semester: number; subjectName: string }
+>(
+  semester: number,
+  grades: readonly T[]
+): { title: string | null; items: T[] }[] {
+  const sorted = sortSubjectGradesByErapor(grades);
+  if (semester === 1 || semester === 2) {
+    return sorted.length > 0 ? [{ title: null, items: sorted }] : [];
+  }
+
+  const wajib: T[] = [];
+  const pilihan: T[] = [];
+  for (const g of sorted) {
+    if (getEraporSubjectGroup(semester, g.subjectName) === "WAJIB") {
+      wajib.push(g);
+    } else {
+      pilihan.push(g);
+    }
+  }
+
+  const sections: { title: string | null; items: T[] }[] = [];
+  if (wajib.length > 0) {
+    sections.push({ title: "Mata Pelajaran Wajib", items: wajib });
+  }
+  if (pilihan.length > 0) {
+    sections.push({ title: "Mata Pelajaran Pilihan", items: pilihan });
+  }
+  return sections;
 }
 
 export function compareSubjectNamesForMatrix(a: string, b: string): number {

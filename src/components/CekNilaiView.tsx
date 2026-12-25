@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
   compareSubjectNamesForMatrix,
+  groupSubjectGradesForSemester,
   sortSubjectGradesByErapor,
 } from "@/lib/subject-order";
 
@@ -250,6 +251,11 @@ export default function CekNilaiView() {
       studentDetail.subjectGrades.filter((g) => g.semester === activeTab)
     );
   }, [studentDetail, activeTab]);
+
+  const activeSemesterGroups = useMemo(() => {
+    if (activeTab === "ALL") return [];
+    return groupSubjectGradesForSemester(activeTab, activeSemesterSubjects);
+  }, [activeTab, activeSemesterSubjects]);
 
   return (
     <div className="min-h-screen bg-[#f8fafc] pb-16">
@@ -793,33 +799,47 @@ export default function CekNilaiView() {
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          <th className="px-4 py-3">No</th>
+                          <th className="w-12 px-4 py-3 text-center">No</th>
                           <th className="px-4 py-3">Mata Pelajaran</th>
-                          <th className="px-4 py-3 text-right">Nilai Rapor</th>
+                          <th className="px-4 py-3 text-right">Nilai Akhir</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {activeSemesterSubjects.map((g, idx) => (
-                          <tr
-                            key={`${g.subjectName}-${idx}`}
-                            className="hover:bg-slate-50/80"
-                          >
-                            <td className="w-12 px-4 py-3 font-mono text-xs text-slate-400">
-                              {idx + 1}
-                            </td>
-                            <td className="px-4 py-3 font-medium text-slate-800">
-                              {g.subjectName}
-                            </td>
-                            <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
-                              {g.score > 0 ? (
-                                Math.round(g.score)
-                              ) : (
-                                <span className="text-xs font-medium text-slate-400">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                          </tr>
+                        {activeSemesterGroups.map((group) => (
+                          <Fragment key={group.title ?? "flat"}>
+                            {group.title && (
+                              <tr className="bg-slate-100/90">
+                                <td
+                                  colSpan={3}
+                                  className="px-4 py-2 text-xs font-extrabold tracking-wide text-slate-700"
+                                >
+                                  {group.title}
+                                </td>
+                              </tr>
+                            )}
+                            {group.items.map((g, idx) => (
+                              <tr
+                                key={`${g.subjectName}-${idx}`}
+                                className="hover:bg-slate-50/80"
+                              >
+                                <td className="w-12 px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="px-4 py-3 font-medium text-slate-800">
+                                  {g.subjectName}
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
+                                  {g.score > 0 ? (
+                                    Math.round(g.score)
+                                  ) : (
+                                    <span className="text-xs font-medium text-slate-400">
+                                      —
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </Fragment>
                         ))}
                       </tbody>
                     </table>

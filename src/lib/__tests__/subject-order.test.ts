@@ -82,4 +82,22 @@ describe("sortSubjectGradesByErapor", () => {
       "Prakarya dan Kewirausahaan",
     ]);
   });
+
+  it("sorts Kelas XII 10 Semester 5 Pilihan subjects as Sosiologi -> Geografi -> Ekonomi -> Sejarah TL -> Prakarya", () => {
+    const input = [
+      { semester: 5, subjectName: "Prakarya dan Kewirausahaan", score: 88 },
+      { semester: 5, subjectName: "Sejarah Tingkat Lanjut", score: 92 },
+      { semester: 5, subjectName: "Ekonomi", score: 91 },
+      { semester: 5, subjectName: "Geografi", score: 88 },
+      { semester: 5, subjectName: "Sosiologi", score: 93 },
+    ];
+    const sorted = sortSubjectGradesByErapor(input).map((g) => g.subjectName);
+    expect(sorted).toEqual([
+      "Sosiologi",
+      "Geografi",
+      "Ekonomi",
+      "Sejarah Tingkat Lanjut",
+      "Prakarya dan Kewirausahaan",
+    ]);
+  });
 });

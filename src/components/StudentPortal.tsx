@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -39,7 +39,10 @@ import type {
   StudentPortalPayload,
 } from "@/lib/db-service";
 import { aggregateSubjectGrades } from "@/lib/eligibility";
-import { sortSubjectGradesByErapor } from "@/lib/subject-order";
+import {
+  groupSubjectGradesForSemester,
+  sortSubjectGradesByErapor,
+} from "@/lib/subject-order";
 import UniversityChoicesSection from "./UniversityChoicesSection";
 
 type PortalTab = "overview" | "choices";
@@ -188,6 +191,11 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
       student.subjectGrades.filter((g) => g.semester === activeSem)
     );
   }, [student, activeSem]);
+
+  const activeSemesterGroups = useMemo(
+    () => groupSubjectGradesForSemester(activeSem, activeSemesterSubjects),
+    [activeSem, activeSemesterSubjects]
+  );
 
   const subjectsInCorrSemester = useMemo(() => {
     if (!student) return [];
@@ -1291,49 +1299,70 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                     <table className="w-full text-left text-sm">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <th className="w-12 px-4 py-3 text-center">No</th>
                           <th className="px-4 py-3">Mata Pelajaran</th>
-                          <th className="px-4 py-3 text-right">Nilai Rapor</th>
+                          <th className="px-4 py-3 text-right">Nilai Akhir</th>
                           <th className="px-4 py-3 text-right">Tindakan</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {activeSemesterSubjects.map((g, idx) => (
-                          <tr
-                            key={g.id ?? `${g.subjectName}-${idx}`}
-                            className="hover:bg-slate-50/80"
-                          >
-                            <td className="px-4 py-3 font-medium text-slate-800">
-                              {g.subjectName}
-                            </td>
-                            <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
-                              {g.score > 0 ? (
-                                Math.round(g.score)
-                              ) : (
-                                <span className="text-xs font-medium text-slate-400">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              {student.gradesFinalized ? (
-                                <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                                  <Lock className="h-3 w-3" />
-                                  Terkunci
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openCorrectionFor(activeSem, g.subjectName)
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50"
+                        {activeSemesterGroups.map((group) => (
+                          <Fragment key={group.title ?? "flat"}>
+                            {group.title && (
+                              <tr className="bg-slate-100/90">
+                                <td
+                                  colSpan={4}
+                                  className="px-4 py-2 text-xs font-extrabold tracking-wide text-slate-700"
                                 >
-                                  <FileEdit className="h-3 w-3" />
-                                  Ajukan Pembetulan
-                                </button>
-                              )}
-                            </td>
-                          </tr>
+                                  {group.title}
+                                </td>
+                              </tr>
+                            )}
+                            {group.items.map((g, idx) => (
+                              <tr
+                                key={g.id ?? `${g.subjectName}-${idx}`}
+                                className="hover:bg-slate-50/80"
+                              >
+                                <td className="w-12 px-4 py-3 text-center font-mono text-xs font-semibold text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="px-4 py-3 font-medium text-slate-800">
+                                  {g.subjectName}
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
+                                  {g.score > 0 ? (
+                                    Math.round(g.score)
+                                  ) : (
+                                    <span className="text-xs font-medium text-slate-400">
+                                      —
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  {student.gradesFinalized ? (
+                                    <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                                      <Lock className="h-3 w-3" />
+                                      Terkunci
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openCorrectionFor(
+                                          activeSem,
+                                          g.subjectName
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 transition hover:border-indigo-300 hover:bg-indigo-50"
+                                    >
+                                      <FileEdit className="h-3 w-3" />
+                                      Ajukan Pembetulan
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </Fragment>
                         ))}
                       </tbody>
                     </table>
