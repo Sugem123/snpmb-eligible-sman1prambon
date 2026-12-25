@@ -49,6 +49,7 @@ const updateSchoolSchema = z.object({
       }),
     })
     .optional(),
+  showEligibilityToStudents: z.boolean().optional(),
   subjectMapping: z
     .record(z.string().trim().min(1), z.string().trim().min(1))
     .optional(),

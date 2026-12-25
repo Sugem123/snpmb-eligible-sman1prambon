@@ -76,6 +76,9 @@ export default function SchoolConfigPanel({
   const [activeSemesters, setActiveSemesters] = useState<4 | 5>(
     school.activeSemesters
   );
+  const [showEligibilityToStudents, setShowEligibilityToStudents] = useState(
+    Boolean(school.showEligibilityToStudents)
+  );
 
   // Tab 2: Pemetaan Mapel
   const [subjectMapping, setSubjectMapping] = useState<Record<string, string>>(
@@ -103,6 +106,7 @@ export default function SchoolConfigPanel({
     setUseAchievementTieBreaker(school.useAchievementTieBreaker);
     setQuotaMode(school.quotaMode);
     setActiveSemesters(school.activeSemesters);
+    setShowEligibilityToStudents(Boolean(school.showEligibilityToStudents));
     setSubjectMapping({ ...(school.subjectMapping ?? MAPEL_CODE_MAP) });
     setClassMapping({
       ...(school.classPeminatanMapping ?? DEFAULT_CLASS_TO_PEMINATAN),
@@ -133,7 +137,8 @@ export default function SchoolConfigPanel({
     usesERapor !== school.usesERapor ||
     useAchievementTieBreaker !== school.useAchievementTieBreaker ||
     quotaMode !== school.quotaMode ||
-    activeSemesters !== school.activeSemesters;
+    activeSemesters !== school.activeSemesters ||
+    showEligibilityToStudents !== Boolean(school.showEligibilityToStudents);
 
   const isMapelDirty =
     stableStringifyMap(subjectMapping) !==
@@ -196,6 +201,7 @@ export default function SchoolConfigPanel({
     setUseAchievementTieBreaker(school.useAchievementTieBreaker);
     setQuotaMode(school.quotaMode);
     setActiveSemesters(school.activeSemesters);
+    setShowEligibilityToStudents(Boolean(school.showEligibilityToStudents));
   };
 
   const handleSubmitSchool = async (e: React.FormEvent) => {
@@ -211,6 +217,7 @@ export default function SchoolConfigPanel({
       useAchievementTieBreaker,
       quotaMode,
       activeSemesters,
+      showEligibilityToStudents,
     });
   };
 
@@ -545,6 +552,45 @@ export default function SchoolConfigPanel({
               {/* Toggle switches & action bar */}
               <div className="mt-5 flex flex-col justify-between gap-4 border-t border-slate-100 pt-4 lg:flex-row lg:items-center">
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                  {/* Toggle Publikasi Status Eligible ke Siswa */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showEligibilityToStudents}
+                    onClick={() => setShowEligibilityToStudents((v) => !v)}
+                    className={`group flex items-center gap-3 rounded-xl border px-3.5 py-2 text-left transition ${
+                      showEligibilityToStudents
+                        ? "border-emerald-200 bg-emerald-50/70"
+                        : "border-slate-200 bg-slate-50/50 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        showEligibilityToStudents
+                          ? "bg-emerald-600"
+                          : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                          showEligibilityToStudents
+                            ? "translate-x-[18px]"
+                            : "translate-x-1"
+                        }`}
+                      />
+                    </span>
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                        Publikasikan Status Eligible ke Siswa
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {showEligibilityToStudents
+                          ? "Aktif — Siswa dapat melihat status Eligible, Peringkat & Pilihan Jurusan"
+                          : "Nonaktif — Tahap Verifikasi Nilai (Eligible & Pilihan Jurusan disembunyikan)"}
+                      </div>
+                    </div>
+                  </button>
+
                   {/* Toggle e-Rapor */}
                   <button
                     type="button"

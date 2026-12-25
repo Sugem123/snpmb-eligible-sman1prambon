@@ -1033,6 +1033,78 @@ export default function SnpmbDashboard({
             <>
               {activeTab === "ranking" && (
                 <>
+                  {/* 0. Status Tahapan Portal Siswa & Progres Finalisasi Nilai */}
+                  {(() => {
+                    const totalSiswa = dashboard.students.length;
+                    const finalizedCount = dashboard.students.filter(
+                      (s) => s.gradesFinalized
+                    ).length;
+                    const pct =
+                      totalSiswa > 0
+                        ? Math.round((finalizedCount / totalSiswa) * 100)
+                        : 0;
+                    const isPublished =
+                      dashboard.school.showEligibilityToStudents;
+
+                    return (
+                      <section
+                        className={`flex flex-col justify-between gap-4 rounded-2xl border px-5 py-4 shadow-soft sm:flex-row sm:items-center ${
+                          isPublished
+                            ? "border-emerald-200/80 bg-emerald-50/60"
+                            : "border-indigo-200/80 bg-indigo-50/60"
+                        }`}
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                                isPublished
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-indigo-600 text-white"
+                              }`}
+                            >
+                              {isPublished
+                                ? "TAHAP PENGUMUMAN ELIGIBLE AKTIF"
+                                : "TAHAP VERIFIKASI NILAI SISWA"}
+                            </span>
+                            <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 ring-1 ring-slate-200">
+                              Finalisasi Nilai: {finalizedCount}/{totalSiswa} siswa ({pct}%)
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            {isPublished
+                              ? "Status Eligible, peringkat, konfirmasi terima/tolak, dan pilihan jurusan saat ini TAMPIL di akun siswa."
+                              : "Status Eligible, peringkat, dan pilihan jurusan saat ini DISEMBUNYIKAN dari akun siswa agar siswa fokus verifikasi & finalisasi nilai rapor."}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isSavingSchool}
+                          onClick={() =>
+                            void handleSaveSchool({
+                              showEligibilityToStudents: !isPublished,
+                            })
+                          }
+                          className={`inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl px-4 py-2.5 text-xs font-bold shadow-sm transition disabled:opacity-50 sm:self-center ${
+                            isPublished
+                              ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                              : "bg-emerald-600 text-white hover:bg-emerald-700"
+                          }`}
+                        >
+                          {isSavingSchool ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                          )}
+                          {isPublished
+                            ? "Sembunyikan Kembali (Mode Verifikasi)"
+                            : "Publikasikan Status Eligible ke Siswa"}
+                        </button>
+                      </section>
+                    );
+                  })()}
+
                   {/* 1. Dashboard KPI & Grafik Distribusi */}
                   <KpiAndChartSection
                     school={dashboard.school}

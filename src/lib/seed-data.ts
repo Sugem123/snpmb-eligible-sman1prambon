@@ -20,6 +20,7 @@ export interface SeedSchoolData {
   useAchievementTieBreaker: boolean;
   quotaMode: QuotaMode;
   activeSemesters: 4 | 5;
+  showEligibilityToStudents?: boolean;
 }
 
 export interface SeedStudentData {
@@ -90,6 +91,7 @@ export const DEFAULT_SCHOOL_SEED: SeedSchoolData = {
   useAchievementTieBreaker: true,
   quotaMode: "PER_MAJOR",
   activeSemesters: 5,
+  showEligibilityToStudents: false,
 };
 
 const CORE_SUBJECTS = [

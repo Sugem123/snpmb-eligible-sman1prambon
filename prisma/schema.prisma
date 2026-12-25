@@ -47,9 +47,10 @@ model SchoolConfig {
   totalGrade12             Int
   academicYear             String        @default("2025/2026")
   useAchievementTieBreaker Boolean       @default(true)
-  quotaMode                String        @default("PER_MAJOR")
-  activeSemesters          Int           @default(5)
-  subjectMapping           Json?
+  quotaMode                 String        @default("PER_MAJOR")
+  activeSemesters           Int           @default(5)
+  showEligibilityToStudents Boolean       @default(false)
+  subjectMapping            Json?
   classPeminatanMapping    Json?
   updatedAt                DateTime      @updatedAt
   students                 Student[]

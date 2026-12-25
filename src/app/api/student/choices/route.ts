@@ -72,6 +72,19 @@ export async function PUT(req: Request) {
       );
     }
 
+    if (auth.user.role === "SISWA") {
+      const portalCheck = await getStudentPortalData(targetStudentId);
+      if (!portalCheck.school.showEligibilityToStudents) {
+        return NextResponse.json(
+          {
+            error:
+              "Tahap pengisian pilihan jurusan belum dibuka oleh sekolah. Silakan selesaikan verifikasi & finalisasi nilai rapor terlebih dahulu.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+
     const dashboard = await updateStudentUniversityChoices(targetStudentId, {
       choice1Id: parsed.data.choice1Id ?? null,
       choice1Name: parsed.data.choice1Name ?? null,

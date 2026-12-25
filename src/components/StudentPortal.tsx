@@ -507,8 +507,8 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
         </div>
       </header>
 
-      {/* Internal Portal Navigation Tabs */}
-      {student && (
+      {/* Internal Portal Navigation Tabs — hanya tampil saat tahap pengumuman eligible sudah dibuka */}
+      {student && data?.school.showEligibilityToStudents && (
         <div className="border-b border-slate-200/80 bg-white/90 backdrop-blur-sm">
           <div className="mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 py-2.5 sm:px-6 lg:px-8">
             <button
@@ -589,7 +589,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
               Coba Lagi
             </button>
           </div>
-        ) : portalTab === "choices" ? (
+        ) : portalTab === "choices" && data.school.showEligibilityToStudents ? (
           <UniversityChoicesSection
             student={student}
             school={data.school}
@@ -598,7 +598,125 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
           />
         ) : (
           <>
-            {/* 1. Status Eligibility Hero Banner */}
+            {/* 1. Hero Banner: Tahap Verifikasi Nilai vs Tahap Pengumuman Eligible */}
+            {!data.school.showEligibilityToStudents ? (
+              <section
+                className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${
+                  student.gradesFinalized
+                    ? "from-emerald-600 via-emerald-700 to-teal-700"
+                    : "from-slate-800 via-indigo-900 to-slate-900"
+                } p-6 text-white shadow-premium sm:p-7`}
+              >
+                <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+                <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+                  <div className="max-w-2xl">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-extrabold tracking-wider">
+                        <BookOpen className="h-3.5 w-3.5" />
+                        TAHAP VERIFIKASI NILAI
+                      </span>
+                      {student.gradesFinalized ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/40 bg-emerald-400/20 px-3 py-1 text-[11px] font-bold text-emerald-100">
+                          <Lock className="h-3.5 w-3.5" />
+                          Nilai Final & Terkunci
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/20 px-3 py-1 text-[11px] font-bold text-amber-100">
+                          <Clock className="h-3.5 w-3.5" />
+                          Menunggu Verifikasi & Finalisasi Anda
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="mt-3 text-xl font-extrabold tracking-tight sm:text-2xl">
+                      {student.gradesFinalized
+                        ? "Terima Kasih! Nilai Rapor Anda Sudah Terverifikasi & Terkunci"
+                        : "Periksa & Finalisasi Nilai Rapor Semester 1–5 Anda"}
+                    </h2>
+
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-white/90">
+                      {student.className && (
+                        <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 font-mono font-bold">
+                          Kelas {student.className}
+                        </span>
+                      )}
+                      <span className="rounded-md border border-white/20 bg-white/10 px-2 py-0.5 font-semibold">
+                        {student.major}
+                      </span>
+                      {student.nis && (
+                        <span className="font-mono text-white/80">
+                          NIS {student.nis}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-2.5 text-xs leading-relaxed text-white/85 sm:text-sm">
+                      {student.gradesFinalized
+                        ? "Seluruh nilai rapor Anda telah terkunci. Status Siswa Eligible, peringkat, dan pengisian pilihan jurusan akan diumumkan oleh sekolah setelah seluruh tahap verifikasi nilai selesai."
+                        : "Saat ini sekolah berada pada Tahap Verifikasi Nilai. Cocokkan seluruh nilai rapor Semester 1–5 di bawah dengan buku rapor asli Anda, ajukan pembetulan bila ada selisih, lalu klik Finalisasi & Kunci Nilai. Informasi status Eligible dan pilihan jurusan akan dibuka setelah verifikasi selesai."}
+                    </p>
+                  </div>
+
+                  {/* Key Numbers (tanpa Peringkat / Cutoff Eligible) */}
+                  <div className="grid shrink-0 grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-white/15 bg-black/15 px-5 py-3.5 text-center backdrop-blur-sm">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                        Rerata S1–S{data.school.activeSemesters}
+                      </p>
+                      <p className="mt-1 font-mono text-2xl font-extrabold tabular-nums">
+                        {student.averageScore > 0
+                          ? student.averageScore.toFixed(2)
+                          : "—"}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-white/75">
+                        {student.major}
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-white/15 bg-black/15 px-5 py-3.5 text-center backdrop-blur-sm">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                        Status Nilai
+                      </p>
+                      <p className="mt-1 text-base font-extrabold">
+                        {student.gradesFinalized ? "FINAL" : "BELUM FINAL"}
+                      </p>
+                      <p className="mt-0.5 text-[10px] text-white/75">
+                        {student.subjectGrades.length} entri mapel
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {!student.gradesFinalized && (
+                  <div className="relative mt-5 flex flex-col justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-xs backdrop-blur-sm sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2">
+                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-200" />
+                      <span className="text-white/90">
+                        {hasPendingCorrection
+                          ? "Anda memiliki pengajuan pembetulan nilai yang sedang diproses Panitia. Tunggu selesai sebelum melakukan finalisasi."
+                          : "Jika seluruh nilai rapor Semester 1–5 di bawah ini sudah sesuai buku rapor asli, silakan klik tombol Finalisasi & Kunci Nilai."}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        hasPendingCorrection ||
+                        student.subjectGrades.length === 0
+                      }
+                      onClick={() => {
+                        setFinalizeChecked(false);
+                        setFinalizeError(null);
+                        setShowFinalizeModal(true);
+                      }}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-white/20 disabled:text-white/60 sm:self-center"
+                    >
+                      <Lock className="h-3.5 w-3.5" />
+                      Finalisasi & Kunci Nilai
+                    </button>
+                  </div>
+                )}
+              </section>
+            ) : (
             <section
               className={`relative overflow-hidden rounded-2xl bg-gradient-to-br ${heroConfig.gradient} p-6 text-white shadow-premium sm:p-7`}
             >
@@ -839,6 +957,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                 </div>
               )}
             </section>
+            )}
 
             {/* 2. Grafik Perkembangan Nilai & Ringkasan */}
             <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">

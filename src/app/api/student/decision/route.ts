@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import {
   ApiError,
   createDeclineRequest,
+  getStudentPortalData,
   studentAcceptEligibility,
 } from "@/lib/db-service";
 
@@ -33,6 +34,17 @@ export async function POST(req: Request) {
   }
 
   try {
+    const portalCheck = await getStudentPortalData(auth.user.studentId);
+    if (!portalCheck.school.showEligibilityToStudents) {
+      return NextResponse.json(
+        {
+          error:
+            "Tahap pengumuman siswa eligible belum dibuka oleh sekolah. Silakan selesaikan verifikasi & finalisasi nilai rapor terlebih dahulu.",
+        },
+        { status: 403 }
+      );
+    }
+
     const body: unknown = await req.json();
     const parsed = studentDecisionSchema.safeParse(body);
     if (!parsed.success) {

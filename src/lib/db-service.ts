@@ -54,6 +54,7 @@ export interface SchoolConfigDto {
   useAchievementTieBreaker: boolean;
   quotaMode: QuotaMode;
   activeSemesters: 4 | 5;
+  showEligibilityToStudents: boolean;
   subjectMapping: Record<string, string>;
   classPeminatanMapping: Record<string, string>;
 }
@@ -167,6 +168,7 @@ export interface UpdateSchoolInput {
   useAchievementTieBreaker?: boolean;
   quotaMode?: QuotaMode;
   activeSemesters?: 4 | 5;
+  showEligibilityToStudents?: boolean;
   subjectMapping?: Record<string, string>;
   classPeminatanMapping?: Record<string, string>;
   applyClassMappingToExisting?: boolean;
@@ -443,6 +445,9 @@ function getMemoryStore(): MemoryStore {
       school: {
         id: "mem_school_1",
         ...DEFAULT_SCHOOL_SEED,
+        showEligibilityToStudents: Boolean(
+          DEFAULT_SCHOOL_SEED.showEligibilityToStudents
+        ),
         subjectMapping: { ...MAPEL_CODE_MAP },
         classPeminatanMapping: { ...DEFAULT_CLASS_TO_PEMINATAN },
       },
@@ -944,6 +949,7 @@ export async function recalculateAndSyncSchool(
       useAchievementTieBreaker: school.useAchievementTieBreaker,
       quotaMode,
       activeSemesters,
+      showEligibilityToStudents: Boolean(school.showEligibilityToStudents),
       subjectMapping: normalizeMappingJson(
         school.subjectMapping,
         MAPEL_CODE_MAP
@@ -1139,6 +1145,9 @@ export async function updateSchoolConfig(
         ...(input.activeSemesters !== undefined
           ? { activeSemesters: input.activeSemesters }
           : {}),
+        ...(input.showEligibilityToStudents !== undefined
+          ? { showEligibilityToStudents: input.showEligibilityToStudents }
+          : {}),
         ...(cleanedSubjectMapping !== undefined
           ? { subjectMapping: cleanedSubjectMapping as Prisma.InputJsonValue }
           : {}),
@@ -1197,6 +1206,9 @@ export async function updateSchoolConfig(
         ...(input.quotaMode !== undefined ? { quotaMode: input.quotaMode } : {}),
         ...(input.activeSemesters !== undefined
           ? { activeSemesters: input.activeSemesters }
+          : {}),
+        ...(input.showEligibilityToStudents !== undefined
+          ? { showEligibilityToStudents: input.showEligibilityToStudents }
           : {}),
         ...(cleanedSubjectMapping !== undefined
           ? { subjectMapping: cleanedSubjectMapping }
@@ -3738,6 +3750,7 @@ export async function exportFullBackup(
           quotaMode:
             school.quotaMode === "SCHOOL_WIDE" ? "SCHOOL_WIDE" : "PER_MAJOR",
           activeSemesters: school.activeSemesters === 4 ? 4 : 5,
+          showEligibilityToStudents: Boolean(school.showEligibilityToStudents),
           subjectMapping: normalizeMappingJson(
             school.subjectMapping,
             MAPEL_CODE_MAP
@@ -3890,6 +3903,9 @@ export async function exportFullBackup(
             useAchievementTieBreaker: store.school.useAchievementTieBreaker,
             quotaMode: store.school.quotaMode,
             activeSemesters: store.school.activeSemesters,
+            showEligibilityToStudents: Boolean(
+              store.school.showEligibilityToStudents
+            ),
             subjectMapping: store.school.subjectMapping,
             classPeminatanMapping: store.school.classPeminatanMapping,
           },
@@ -4018,6 +4034,7 @@ export async function restoreFullBackup(
             useAchievementTieBreaker: school.useAchievementTieBreaker,
             quotaMode: school.quotaMode,
             activeSemesters: school.activeSemesters,
+            showEligibilityToStudents: Boolean(school.showEligibilityToStudents),
             subjectMapping:
               school.subjectMapping ?? (MAPEL_CODE_MAP as Prisma.InputJsonValue),
             classPeminatanMapping:
@@ -4209,6 +4226,7 @@ export async function restoreFullBackup(
         useAchievementTieBreaker: school.useAchievementTieBreaker,
         quotaMode: school.quotaMode,
         activeSemesters: school.activeSemesters,
+        showEligibilityToStudents: Boolean(school.showEligibilityToStudents),
         subjectMapping: normalizeMappingJson(
           school.subjectMapping,
           MAPEL_CODE_MAP

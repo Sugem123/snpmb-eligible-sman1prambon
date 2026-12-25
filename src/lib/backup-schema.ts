@@ -14,6 +14,7 @@ export const backupSchoolSchema = z.object({
   useAchievementTieBreaker: z.boolean(),
   quotaMode: z.enum(["SCHOOL_WIDE", "PER_MAJOR"]),
   activeSemesters: z.union([z.literal(4), z.literal(5)]),
+  showEligibilityToStudents: z.boolean().optional().default(false),
   subjectMapping: z.record(z.string(), z.string()).nullable().optional(),
   classPeminatanMapping: z.record(z.string(), z.string()).nullable().optional(),
 });
