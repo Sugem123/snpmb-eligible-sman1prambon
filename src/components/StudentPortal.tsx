@@ -39,6 +39,7 @@ import type {
   StudentPortalPayload,
 } from "@/lib/db-service";
 import { aggregateSubjectGrades } from "@/lib/eligibility";
+import { sortSubjectGradesByErapor } from "@/lib/subject-order";
 import UniversityChoicesSection from "./UniversityChoicesSection";
 
 type PortalTab = "overview" | "choices";
@@ -183,12 +184,16 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
 
   const activeSemesterSubjects = useMemo(() => {
     if (!student) return [];
-    return student.subjectGrades.filter((g) => g.semester === activeSem);
+    return sortSubjectGradesByErapor(
+      student.subjectGrades.filter((g) => g.semester === activeSem)
+    );
   }, [student, activeSem]);
 
   const subjectsInCorrSemester = useMemo(() => {
     if (!student) return [];
-    return student.subjectGrades.filter((g) => g.semester === corrSemester);
+    return sortSubjectGradesByErapor(
+      student.subjectGrades.filter((g) => g.semester === corrSemester)
+    );
   }, [student, corrSemester]);
 
   const currentRecordedScore = useMemo(() => {
@@ -200,13 +205,13 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
 
   const openCorrectionFor = (semester: number, subjectName?: string) => {
     setCorrSemester(semester);
-    const list = (student?.subjectGrades ?? []).filter(
-      (g) => g.semester === semester
+    const list = sortSubjectGradesByErapor(
+      (student?.subjectGrades ?? []).filter((g) => g.semester === semester)
     );
     const chosen = subjectName ?? list[0]?.subjectName ?? "";
     setCorrSubject(chosen);
     const matched = list.find((g) => g.subjectName === chosen);
-    setCorrRequestedScore(matched ? String(matched.score) : "");
+    setCorrRequestedScore(matched && matched.score > 0 ? String(matched.score) : "");
     setCorrReason("");
     setCorrError(null);
     setShowCorrectionModal(true);
@@ -214,12 +219,12 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
 
   const handleSemesterSelectInModal = (sem: number) => {
     setCorrSemester(sem);
-    const list = (student?.subjectGrades ?? []).filter(
-      (g) => g.semester === sem
+    const list = sortSubjectGradesByErapor(
+      (student?.subjectGrades ?? []).filter((g) => g.semester === sem)
     );
     const first = list[0];
     setCorrSubject(first?.subjectName ?? "");
-    setCorrRequestedScore(first ? String(first.score) : "");
+    setCorrRequestedScore(first && first.score > 0 ? String(first.score) : "");
   };
 
   const handleSubmitCorrection = async (e: React.FormEvent) => {

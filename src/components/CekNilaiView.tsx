@@ -21,6 +21,10 @@ import {
   Users,
   X,
 } from "lucide-react";
+import {
+  compareSubjectNamesForMatrix,
+  sortSubjectGradesByErapor,
+} from "@/lib/subject-order";
 
 interface SchoolSummary {
   name: string;
@@ -227,7 +231,7 @@ export default function CekNilaiView() {
       map.set(g.subjectName, row);
     }
     return Array.from(map.entries())
-      .sort(([a], [b]) => a.localeCompare(b, "id"))
+      .sort(([a], [b]) => compareSubjectNamesForMatrix(a, b))
       .map(([subjectName, scores]) => {
         const vals = semesterNumbers
           .map((sem) => scores[sem])
@@ -242,7 +246,9 @@ export default function CekNilaiView() {
 
   const activeSemesterSubjects = useMemo(() => {
     if (!studentDetail || activeTab === "ALL") return [];
-    return studentDetail.subjectGrades.filter((g) => g.semester === activeTab);
+    return sortSubjectGradesByErapor(
+      studentDetail.subjectGrades.filter((g) => g.semester === activeTab)
+    );
   }, [studentDetail, activeTab]);
 
   return (

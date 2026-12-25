@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDashboardData } from "@/lib/db-service";
+import { sortSubjectGradesByErapor } from "@/lib/subject-order";
 
 export const dynamic = "force-dynamic";
 
@@ -25,17 +26,15 @@ export async function GET(req: Request) {
         );
       }
 
-      const sortedSubjectGrades = [...student.subjectGrades]
-        .filter((g) => g.semester >= 1 && g.semester <= dashboard.school.activeSemesters)
-        .sort((a, b) => {
-          if (a.semester !== b.semester) return a.semester - b.semester;
-          return a.subjectName.localeCompare(b.subjectName, "id");
-        })
-        .map((g) => ({
-          semester: g.semester,
-          subjectName: g.subjectName,
-          score: g.score,
-        }));
+      const sortedSubjectGrades = sortSubjectGradesByErapor(
+        student.subjectGrades.filter(
+          (g) => g.semester >= 1 && g.semester <= dashboard.school.activeSemesters
+        )
+      ).map((g) => ({
+        semester: g.semester,
+        subjectName: g.subjectName,
+        score: g.score,
+      }));
 
       return NextResponse.json(
         {

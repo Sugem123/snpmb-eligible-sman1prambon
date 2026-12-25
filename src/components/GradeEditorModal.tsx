@@ -28,6 +28,7 @@ import {
   type StudentRecord,
   type SubjectGradeInput,
 } from "@/lib/eligibility";
+import { sortSubjectGradesByErapor } from "@/lib/subject-order";
 
 type EditorTab = 1 | 2 | 3 | 4 | 5 | "admin";
 
@@ -84,7 +85,7 @@ export default function GradeEditorModal({
   const [activeTab, setActiveTab] = useState<EditorTab>(1);
 
   const [grades, setGrades] = useState<EditableGrade[]>(() =>
-    student.subjectGrades.map((g, idx) => ({
+    sortSubjectGradesByErapor(student.subjectGrades).map((g, idx) => ({
       ...g,
       _key: g.id ?? `g_${idx}_${g.semester}_${g.subjectName}`,
     }))
