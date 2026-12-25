@@ -37,6 +37,7 @@ import type {
 } from "@/lib/db-service";
 import type { EligibilityDecision } from "@/lib/eligibility";
 import AddStudentModal from "./AddStudentModal";
+import BackupRestorePanel from "./BackupRestorePanel";
 import CorrectionRequestsPanel from "./CorrectionRequestsPanel";
 import DeclineRequestsPanel from "./DeclineRequestsPanel";
 import EligibilityDecisionModal from "./EligibilityDecisionModal";
@@ -56,7 +57,8 @@ type DashboardTab =
   | "users"
   | "settings-school"
   | "settings-mapel"
-  | "settings-peminatan";
+  | "settings-peminatan"
+  | "backup-restore";
 
 const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
   ranking: {
@@ -90,6 +92,11 @@ const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
     title: "Pengaturan Kelas Peminatan",
     subtitle:
       "Pemetaan rombel/kelas ke kelompok peminatan untuk kuota SNBP",
+  },
+  "backup-restore": {
+    title: "Backup & Restore Database",
+    subtitle:
+      "Cadangkan seluruh data ke file JSON dan pulihkan kapan saja dengan aman",
   },
 };
 
@@ -771,6 +778,21 @@ export default function SnpmbDashboard({
                   </span>
                 )}
               </button>
+
+              {user.role === "ADMIN" && (
+                <button
+                  type="button"
+                  onClick={() => selectTab("backup-restore")}
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                    activeTab === "backup-restore"
+                      ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <Database className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Backup & Restore</span>
+                </button>
+              )}
             </div>
           </div>
         </nav>
@@ -1031,6 +1053,13 @@ export default function SnpmbDashboard({
                 <UserManagementPanel
                   currentUserId={user.id}
                   students={dashboard.students}
+                  onNotify={pushToast}
+                />
+              )}
+
+              {activeTab === "backup-restore" && user.role === "ADMIN" && (
+                <BackupRestorePanel
+                  onDashboardUpdated={(updated) => setDashboard(updated)}
                   onNotify={pushToast}
                 />
               )}

@@ -1,3 +1,4 @@
+import type { ValidatedSystemBackup } from "./backup-schema";
 import { Prisma } from "@prisma/client";
 import {
   hashPassword,
@@ -3532,6 +3533,683 @@ export async function fillEligibleQuota(
       return {
         affectedCount: targetIds.length,
         promotedNames,
+        dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export interface BackupSummaryCounts {
+  schoolName: string;
+  academicYear: string;
+  students: number;
+  subjectGrades: number;
+  achievements: number;
+  correctionRequests: number;
+  declineRequests: number;
+  users: number;
+  storageMode: StorageMode;
+}
+
+export async function getBackupSummary(): Promise<BackupSummaryCounts> {
+  try {
+    const school = await ensureDefaultDataInDb();
+    const [
+      students,
+      subjectGrades,
+      achievements,
+      correctionRequests,
+      declineRequests,
+      users,
+    ] = await Promise.all([
+      prisma.student.count({ where: { schoolId: school.id } }),
+      prisma.subjectGrade.count(),
+      prisma.achievement.count(),
+      prisma.gradeCorrectionRequest.count(),
+      prisma.eligibilityDeclineRequest.count(),
+      prisma.user.count(),
+    ]);
+
+    return {
+      schoolName: school.name,
+      academicYear: school.academicYear,
+      students,
+      subjectGrades,
+      achievements,
+      correctionRequests,
+      declineRequests,
+      users,
+      storageMode: "postgres",
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      return {
+        schoolName: store.school.name,
+        academicYear: store.school.academicYear,
+        students: store.students.length,
+        subjectGrades: store.students.reduce(
+          (sum, s) => sum + s.subjectGrades.length,
+          0
+        ),
+        achievements: store.students.reduce(
+          (sum, s) => sum + s.achievements.length,
+          0
+        ),
+        correctionRequests: store.correctionRequests.length,
+        declineRequests: store.declineRequests.length,
+        users: store.users.length,
+        storageMode: "memory",
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function exportFullBackup(
+  exportedBy: string
+): Promise<ValidatedSystemBackup> {
+  const exportedAt = new Date().toISOString();
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    const [
+      students,
+      subjectGrades,
+      achievements,
+      correctionRequests,
+      declineRequests,
+      users,
+    ] = await Promise.all([
+      prisma.student.findMany({
+        where: { schoolId: school.id },
+        orderBy: { nisn: "asc" },
+      }),
+      prisma.subjectGrade.findMany({
+        orderBy: [{ studentId: "asc" }, { semester: "asc" }, { subjectName: "asc" }],
+      }),
+      prisma.achievement.findMany({ orderBy: { id: "asc" } }),
+      prisma.gradeCorrectionRequest.findMany({ orderBy: { createdAt: "asc" } }),
+      prisma.eligibilityDeclineRequest.findMany({ orderBy: { createdAt: "asc" } }),
+      prisma.user.findMany({ orderBy: { createdAt: "asc" } }),
+    ]);
+
+    return {
+      format: "snpmb-eligible-backup",
+      version: 1,
+      exportedAt,
+      exportedBy,
+      counts: {
+        students: students.length,
+        subjectGrades: subjectGrades.length,
+        achievements: achievements.length,
+        correctionRequests: correctionRequests.length,
+        declineRequests: declineRequests.length,
+        users: users.length,
+      },
+      data: {
+        school: {
+          id: school.id,
+          npsn: school.npsn,
+          name: school.name,
+          accreditation: school.accreditation as Accreditation,
+          usesERapor: school.usesERapor,
+          totalGrade12: school.totalGrade12,
+          academicYear: school.academicYear,
+          useAchievementTieBreaker: school.useAchievementTieBreaker,
+          quotaMode:
+            school.quotaMode === "SCHOOL_WIDE" ? "SCHOOL_WIDE" : "PER_MAJOR",
+          activeSemesters: school.activeSemesters === 4 ? 4 : 5,
+          subjectMapping: normalizeMappingJson(
+            school.subjectMapping,
+            MAPEL_CODE_MAP
+          ),
+          classPeminatanMapping: normalizeMappingJson(
+            school.classPeminatanMapping,
+            DEFAULT_CLASS_TO_PEMINATAN
+          ),
+        },
+        students: students.map((s) => ({
+          id: s.id,
+          nisn: s.nisn,
+          nis: s.nis,
+          name: s.name,
+          parentName: s.parentName,
+          className: s.className,
+          major: s.major,
+          hasValidNisn: s.hasValidNisn,
+          hasTkaScore: s.hasTkaScore,
+          sem1Avg: s.sem1Avg,
+          sem2Avg: s.sem2Avg,
+          sem3Avg: s.sem3Avg,
+          sem4Avg: s.sem4Avg,
+          sem5Avg: s.sem5Avg,
+          overallAvg: s.overallAvg,
+          achievementPts: s.achievementPts,
+          rank: s.rank,
+          groupRank: s.groupRank,
+          status: s.status as EligibilityStatus,
+          eligibilityDecision: s.eligibilityDecision as EligibilityDecision,
+          decisionReason: s.decisionReason,
+          decisionUpdatedAt: s.decisionUpdatedAt
+            ? s.decisionUpdatedAt.toISOString()
+            : null,
+          decisionUpdatedBy: s.decisionUpdatedBy,
+          manualEligibleOverride: s.manualEligibleOverride,
+          manualOverrideReason: s.manualOverrideReason,
+          manualOverrideBy: s.manualOverrideBy,
+          universityChoice1Id: s.universityChoice1Id,
+          universityChoice1Name: s.universityChoice1Name,
+          universityChoice1Program: s.universityChoice1Program,
+          universityChoice2Id: s.universityChoice2Id,
+          universityChoice2Name: s.universityChoice2Name,
+          universityChoice2Program: s.universityChoice2Program,
+          createdAt: s.createdAt.toISOString(),
+          updatedAt: s.updatedAt.toISOString(),
+        })),
+        subjectGrades: subjectGrades.map((g) => ({
+          id: g.id,
+          studentId: g.studentId,
+          semester: g.semester,
+          subjectName: g.subjectName,
+          score: g.score,
+        })),
+        achievements: achievements.map((a) => ({
+          id: a.id,
+          studentId: a.studentId,
+          title: a.title,
+          level: a.level,
+          points: a.points,
+        })),
+        correctionRequests: correctionRequests.map((c) => ({
+          id: c.id,
+          studentId: c.studentId,
+          semester: c.semester,
+          subjectName: c.subjectName,
+          currentScore: c.currentScore,
+          requestedScore: c.requestedScore,
+          reason: c.reason,
+          status: c.status as CorrectionStatus,
+          reviewNote: c.reviewNote,
+          reviewedBy: c.reviewedBy,
+          reviewedAt: c.reviewedAt ? c.reviewedAt.toISOString() : null,
+          createdAt: c.createdAt.toISOString(),
+          updatedAt: c.updatedAt.toISOString(),
+        })),
+        declineRequests: declineRequests.map((d) => ({
+          id: d.id,
+          studentId: d.studentId,
+          reason: d.reason,
+          status: d.status as CorrectionStatus,
+          reviewNote: d.reviewNote,
+          reviewedBy: d.reviewedBy,
+          reviewedAt: d.reviewedAt ? d.reviewedAt.toISOString() : null,
+          createdAt: d.createdAt.toISOString(),
+          updatedAt: d.updatedAt.toISOString(),
+        })),
+        users: users.map((u) => ({
+          id: u.id,
+          username: u.username,
+          passwordHash: u.passwordHash,
+          name: u.name,
+          role: u.role as UserRole,
+          isActive: u.isActive,
+          studentId: u.studentId,
+          createdAt: u.createdAt.toISOString(),
+          updatedAt: u.updatedAt.toISOString(),
+        })),
+      },
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const subjectGrades = store.students.flatMap((s) =>
+        s.subjectGrades.map((g, idx) => ({
+          id: g.id ?? `sg-${s.id}-${g.semester}-${idx}`,
+          studentId: s.id,
+          semester: g.semester,
+          subjectName: g.subjectName,
+          score: g.score,
+        }))
+      );
+      const achievements = store.students.flatMap((s) =>
+        s.achievements.map((a, idx) => ({
+          id: a.id ?? `ach-${s.id}-${idx}`,
+          studentId: s.id,
+          title: a.title,
+          level: a.level,
+          points: a.points,
+        }))
+      );
+
+      return {
+        format: "snpmb-eligible-backup",
+        version: 1,
+        exportedAt,
+        exportedBy,
+        counts: {
+          students: store.students.length,
+          subjectGrades: subjectGrades.length,
+          achievements: achievements.length,
+          correctionRequests: store.correctionRequests.length,
+          declineRequests: store.declineRequests.length,
+          users: store.users.length,
+        },
+        data: {
+          school: {
+            id: store.school.id,
+            npsn: store.school.npsn,
+            name: store.school.name,
+            accreditation: store.school.accreditation,
+            usesERapor: store.school.usesERapor,
+            totalGrade12: store.school.totalGrade12,
+            academicYear: store.school.academicYear,
+            useAchievementTieBreaker: store.school.useAchievementTieBreaker,
+            quotaMode: store.school.quotaMode,
+            activeSemesters: store.school.activeSemesters,
+            subjectMapping: store.school.subjectMapping,
+            classPeminatanMapping: store.school.classPeminatanMapping,
+          },
+          students: store.students.map((s) => ({
+            id: s.id,
+            nisn: s.nisn,
+            nis: s.nis,
+            name: s.name,
+            parentName: s.parentName,
+            className: s.className,
+            major: s.major,
+            hasValidNisn: s.hasValidNisn,
+            hasTkaScore: s.hasTkaScore,
+            sem1Avg: 0,
+            sem2Avg: 0,
+            sem3Avg: 0,
+            sem4Avg: 0,
+            sem5Avg: 0,
+            overallAvg: 0,
+            achievementPts: 0,
+            rank: null,
+            groupRank: null,
+            status: "INCOMPLETE_DATA",
+            eligibilityDecision: s.eligibilityDecision,
+            decisionReason: s.decisionReason,
+            decisionUpdatedAt: s.decisionUpdatedAt,
+            decisionUpdatedBy: s.decisionUpdatedBy,
+            manualEligibleOverride: Boolean(s.manualEligibleOverride),
+            manualOverrideReason: s.manualOverrideReason ?? null,
+            manualOverrideBy: s.manualOverrideBy ?? null,
+            universityChoice1Id: s.universityChoice1Id,
+            universityChoice1Name: s.universityChoice1Name,
+            universityChoice1Program: s.universityChoice1Program,
+            universityChoice2Id: s.universityChoice2Id,
+            universityChoice2Name: s.universityChoice2Name,
+            universityChoice2Program: s.universityChoice2Program,
+            createdAt: exportedAt,
+            updatedAt: exportedAt,
+          })),
+          subjectGrades,
+          achievements,
+          correctionRequests: store.correctionRequests,
+          declineRequests: store.declineRequests,
+          users: store.users,
+        },
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+function parseOptionalDate(val: string | null | undefined): Date | null {
+  if (!val) return null;
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export async function restoreFullBackup(
+  backup: ValidatedSystemBackup
+): Promise<{
+  restored: {
+    students: number;
+    subjectGrades: number;
+    achievements: number;
+    correctionRequests: number;
+    declineRequests: number;
+    users: number;
+  };
+  dashboard: DashboardPayload;
+}> {
+  const {
+    school,
+    students,
+    subjectGrades,
+    achievements,
+    correctionRequests,
+    declineRequests,
+    users,
+  } = backup.data;
+
+  const hasActiveAdmin = users.some(
+    (u) => u.role === "ADMIN" && u.isActive
+  );
+  if (!hasActiveAdmin) {
+    throw new ApiError(
+      "File backup tidak memiliki minimal 1 akun ADMIN yang aktif. Restore dibatalkan demi keamanan akses.",
+      400
+    );
+  }
+
+  const studentIdSet = new Set(students.map((s) => s.id));
+  const validGrades = subjectGrades.filter((g) => studentIdSet.has(g.studentId));
+  const validAchievements = achievements.filter((a) =>
+    studentIdSet.has(a.studentId)
+  );
+  const validCorrections = correctionRequests.filter((c) =>
+    studentIdSet.has(c.studentId)
+  );
+  const validDeclines = declineRequests.filter((d) =>
+    studentIdSet.has(d.studentId)
+  );
+
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.user.deleteMany();
+        await tx.gradeCorrectionRequest.deleteMany();
+        await tx.eligibilityDeclineRequest.deleteMany();
+        await tx.achievement.deleteMany();
+        await tx.subjectGrade.deleteMany();
+        await tx.student.deleteMany();
+        await tx.schoolConfig.deleteMany();
+
+        await tx.schoolConfig.create({
+          data: {
+            id: school.id,
+            npsn: school.npsn,
+            name: school.name,
+            accreditation: school.accreditation,
+            usesERapor: school.usesERapor,
+            totalGrade12: school.totalGrade12,
+            academicYear: school.academicYear,
+            useAchievementTieBreaker: school.useAchievementTieBreaker,
+            quotaMode: school.quotaMode,
+            activeSemesters: school.activeSemesters,
+            subjectMapping:
+              school.subjectMapping ?? (MAPEL_CODE_MAP as Prisma.InputJsonValue),
+            classPeminatanMapping:
+              school.classPeminatanMapping ??
+              (DEFAULT_CLASS_TO_PEMINATAN as Prisma.InputJsonValue),
+          },
+        });
+
+        if (students.length > 0) {
+          await tx.student.createMany({
+            data: students.map((s) => ({
+              id: s.id,
+              nisn: s.nisn,
+              nis: s.nis ?? null,
+              name: s.name,
+              parentName: s.parentName ?? null,
+              className: s.className ?? null,
+              major: s.major,
+              hasValidNisn: s.hasValidNisn,
+              hasTkaScore: s.hasTkaScore,
+              sem1Avg: s.sem1Avg ?? 0,
+              sem2Avg: s.sem2Avg ?? 0,
+              sem3Avg: s.sem3Avg ?? 0,
+              sem4Avg: s.sem4Avg ?? 0,
+              sem5Avg: s.sem5Avg ?? 0,
+              overallAvg: s.overallAvg ?? 0,
+              achievementPts: s.achievementPts ?? 0,
+              rank: s.rank ?? null,
+              groupRank: s.groupRank ?? null,
+              status: s.status ?? "INCOMPLETE_DATA",
+              eligibilityDecision: s.eligibilityDecision ?? "PENDING",
+              decisionReason: s.decisionReason ?? null,
+              decisionUpdatedAt: parseOptionalDate(s.decisionUpdatedAt),
+              decisionUpdatedBy: s.decisionUpdatedBy ?? null,
+              manualEligibleOverride: Boolean(s.manualEligibleOverride),
+              manualOverrideReason: s.manualOverrideReason ?? null,
+              manualOverrideBy: s.manualOverrideBy ?? null,
+              universityChoice1Id: s.universityChoice1Id ?? null,
+              universityChoice1Name: s.universityChoice1Name ?? null,
+              universityChoice1Program: s.universityChoice1Program ?? null,
+              universityChoice2Id: s.universityChoice2Id ?? null,
+              universityChoice2Name: s.universityChoice2Name ?? null,
+              universityChoice2Program: s.universityChoice2Program ?? null,
+              schoolId: school.id,
+              createdAt: parseOptionalDate(s.createdAt) ?? new Date(),
+              updatedAt: parseOptionalDate(s.updatedAt) ?? new Date(),
+            })),
+          });
+        }
+
+        const CHUNK_SIZE = 2000;
+        for (let i = 0; i < validGrades.length; i += CHUNK_SIZE) {
+          const chunk = validGrades.slice(i, i + CHUNK_SIZE);
+          await tx.subjectGrade.createMany({
+            data: chunk.map((g) => ({
+              id: g.id,
+              studentId: g.studentId,
+              semester: g.semester,
+              subjectName: g.subjectName,
+              score: g.score,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        if (validAchievements.length > 0) {
+          await tx.achievement.createMany({
+            data: validAchievements.map((a) => ({
+              id: a.id,
+              studentId: a.studentId,
+              title: a.title,
+              level: a.level,
+              points: a.points,
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        if (validCorrections.length > 0) {
+          await tx.gradeCorrectionRequest.createMany({
+            data: validCorrections.map((c) => ({
+              id: c.id,
+              studentId: c.studentId,
+              semester: c.semester,
+              subjectName: c.subjectName,
+              currentScore: c.currentScore,
+              requestedScore: c.requestedScore,
+              reason: c.reason,
+              status: c.status,
+              reviewNote: c.reviewNote ?? null,
+              reviewedBy: c.reviewedBy ?? null,
+              reviewedAt: parseOptionalDate(c.reviewedAt),
+              createdAt: parseOptionalDate(c.createdAt) ?? new Date(),
+              updatedAt: parseOptionalDate(c.updatedAt) ?? new Date(),
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        if (validDeclines.length > 0) {
+          await tx.eligibilityDeclineRequest.createMany({
+            data: validDeclines.map((d) => ({
+              id: d.id,
+              studentId: d.studentId,
+              reason: d.reason,
+              status: d.status,
+              reviewNote: d.reviewNote ?? null,
+              reviewedBy: d.reviewedBy ?? null,
+              reviewedAt: parseOptionalDate(d.reviewedAt),
+              createdAt: parseOptionalDate(d.createdAt) ?? new Date(),
+              updatedAt: parseOptionalDate(d.updatedAt) ?? new Date(),
+            })),
+            skipDuplicates: true,
+          });
+        }
+
+        if (users.length > 0) {
+          await tx.user.createMany({
+            data: users.map((u) => ({
+              id: u.id,
+              username: u.username,
+              passwordHash: u.passwordHash,
+              name: u.name,
+              role: u.role,
+              isActive: u.isActive,
+              studentId:
+                u.studentId && studentIdSet.has(u.studentId)
+                  ? u.studentId
+                  : null,
+              createdAt: parseOptionalDate(u.createdAt) ?? new Date(),
+              updatedAt: parseOptionalDate(u.updatedAt) ?? new Date(),
+            })),
+            skipDuplicates: true,
+          });
+        }
+      },
+      { timeout: 60000 }
+    );
+
+    const dashboard = await recalculateAndSyncSchool(school.id);
+    return {
+      restored: {
+        students: students.length,
+        subjectGrades: validGrades.length,
+        achievements: validAchievements.length,
+        correctionRequests: validCorrections.length,
+        declineRequests: validDeclines.length,
+        users: users.length,
+      },
+      dashboard,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const gradesByStudent = new Map<string, SubjectGradeInput[]>();
+      for (const g of validGrades) {
+        const list = gradesByStudent.get(g.studentId) ?? [];
+        list.push({
+          id: g.id,
+          semester: g.semester,
+          subjectName: g.subjectName,
+          score: g.score,
+        });
+        gradesByStudent.set(g.studentId, list);
+      }
+      const achByStudent = new Map<string, AchievementInput[]>();
+      for (const a of validAchievements) {
+        const list = achByStudent.get(a.studentId) ?? [];
+        list.push({
+          id: a.id,
+          title: a.title,
+          level: a.level,
+          points: a.points,
+        });
+        achByStudent.set(a.studentId, list);
+      }
+
+      store.school = {
+        id: school.id,
+        npsn: school.npsn,
+        name: school.name,
+        accreditation: school.accreditation,
+        usesERapor: school.usesERapor,
+        totalGrade12: school.totalGrade12,
+        academicYear: school.academicYear,
+        useAchievementTieBreaker: school.useAchievementTieBreaker,
+        quotaMode: school.quotaMode,
+        activeSemesters: school.activeSemesters,
+        subjectMapping: normalizeMappingJson(
+          school.subjectMapping,
+          MAPEL_CODE_MAP
+        ),
+        classPeminatanMapping: normalizeMappingJson(
+          school.classPeminatanMapping,
+          DEFAULT_CLASS_TO_PEMINATAN
+        ),
+      };
+
+      store.students = students.map((s) => ({
+        id: s.id,
+        nisn: s.nisn,
+        nis: s.nis ?? null,
+        name: s.name,
+        parentName: s.parentName ?? null,
+        className: s.className ?? null,
+        major: s.major,
+        hasValidNisn: s.hasValidNisn,
+        hasTkaScore: s.hasTkaScore,
+        eligibilityDecision: s.eligibilityDecision ?? "PENDING",
+        decisionReason: s.decisionReason ?? null,
+        decisionUpdatedAt: s.decisionUpdatedAt ?? null,
+        decisionUpdatedBy: s.decisionUpdatedBy ?? null,
+        manualEligibleOverride: Boolean(s.manualEligibleOverride),
+        manualOverrideReason: s.manualOverrideReason ?? null,
+        manualOverrideBy: s.manualOverrideBy ?? null,
+        universityChoice1Id: s.universityChoice1Id ?? null,
+        universityChoice1Name: s.universityChoice1Name ?? null,
+        universityChoice1Program: s.universityChoice1Program ?? null,
+        universityChoice2Id: s.universityChoice2Id ?? null,
+        universityChoice2Name: s.universityChoice2Name ?? null,
+        universityChoice2Program: s.universityChoice2Program ?? null,
+        subjectGrades: gradesByStudent.get(s.id) ?? [],
+        achievements: achByStudent.get(s.id) ?? [],
+      }));
+
+      const nowIso = new Date().toISOString();
+      store.correctionRequests = validCorrections.map((c) => ({
+        id: c.id,
+        studentId: c.studentId,
+        semester: c.semester,
+        subjectName: c.subjectName,
+        currentScore: c.currentScore,
+        requestedScore: c.requestedScore,
+        reason: c.reason,
+        status: c.status,
+        reviewNote: c.reviewNote ?? null,
+        reviewedBy: c.reviewedBy ?? null,
+        reviewedAt: c.reviewedAt ?? null,
+        createdAt: c.createdAt ?? nowIso,
+        updatedAt: c.updatedAt ?? nowIso,
+      }));
+
+      store.declineRequests = validDeclines.map((d) => ({
+        id: d.id,
+        studentId: d.studentId,
+        reason: d.reason,
+        status: d.status,
+        reviewNote: d.reviewNote ?? null,
+        reviewedBy: d.reviewedBy ?? null,
+        reviewedAt: d.reviewedAt ?? null,
+        createdAt: d.createdAt ?? nowIso,
+        updatedAt: d.updatedAt ?? nowIso,
+      }));
+
+      store.users = users.map((u) => ({
+        id: u.id,
+        username: u.username,
+        passwordHash: u.passwordHash,
+        name: u.name,
+        role: u.role,
+        isActive: u.isActive,
+        studentId:
+          u.studentId && studentIdSet.has(u.studentId) ? u.studentId : null,
+        createdAt: u.createdAt ?? nowIso,
+        updatedAt: u.updatedAt ?? nowIso,
+      }));
+
+      return {
+        restored: {
+          students: students.length,
+          subjectGrades: validGrades.length,
+          achievements: validAchievements.length,
+          correctionRequests: validCorrections.length,
+          declineRequests: validDeclines.length,
+          users: users.length,
+        },
         dashboard: buildMemoryDashboard(),
       };
     }
