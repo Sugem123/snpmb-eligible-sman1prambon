@@ -129,10 +129,13 @@ model GradeCorrectionRequest {
   student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
   semester       Int
   subjectName    String
-  currentScore   Float
-  requestedScore Float
-  reason         String
-  status         CorrectionStatus @default(PENDING)
+  currentScore     Float
+  requestedScore   Float
+  reason           String
+  evidenceFileName String?
+  evidenceMimeType String?
+  evidenceData     String?
+  status           CorrectionStatus @default(PENDING)
   reviewNote     String?
   reviewedBy     String?
   reviewedAt     DateTime?

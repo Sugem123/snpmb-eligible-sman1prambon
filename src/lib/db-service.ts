@@ -127,6 +127,9 @@ export interface GradeCorrectionRequestDto {
   currentScore: number;
   requestedScore: number;
   reason: string;
+  hasEvidence: boolean;
+  evidenceFileName: string | null;
+  evidenceMimeType: string | null;
   status: CorrectionStatus;
   reviewNote: string | null;
   reviewedBy: string | null;
@@ -231,6 +234,9 @@ export interface CreateCorrectionInput {
   subjectName: string;
   requestedScore: number;
   reason: string;
+  evidenceFileName?: string | null;
+  evidenceMimeType?: string | null;
+  evidenceData?: string | null;
 }
 
 export interface CreateUserInput {
@@ -319,6 +325,9 @@ interface MemoryCorrectionRequest {
   currentScore: number;
   requestedScore: number;
   reason: string;
+  evidenceFileName?: string | null;
+  evidenceMimeType?: string | null;
+  evidenceData?: string | null;
   status: CorrectionStatus;
   reviewNote: string | null;
   reviewedBy: string | null;
@@ -559,10 +568,25 @@ function mapMemoryCorrectionDto(
 ): GradeCorrectionRequestDto {
   const student = store.students.find((s) => s.id === c.studentId);
   return {
-    ...c,
+    id: c.id,
+    studentId: c.studentId,
     studentName: student?.name ?? "Siswa",
     studentNisn: student?.nisn ?? "-",
     studentMajor: student?.major ?? "-",
+    semester: c.semester,
+    subjectName: c.subjectName,
+    currentScore: c.currentScore,
+    requestedScore: c.requestedScore,
+    reason: c.reason,
+    hasEvidence: Boolean(c.evidenceData),
+    evidenceFileName: c.evidenceFileName ?? null,
+    evidenceMimeType: c.evidenceMimeType ?? null,
+    status: c.status,
+    reviewNote: c.reviewNote,
+    reviewedBy: c.reviewedBy,
+    reviewedAt: c.reviewedAt,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
   };
 }
 
@@ -1932,6 +1956,9 @@ export async function listCorrectionRequests(
         currentScore: r.currentScore,
         requestedScore: r.requestedScore,
         reason: r.reason,
+        hasEvidence: Boolean(r.evidenceData),
+        evidenceFileName: r.evidenceFileName ?? null,
+        evidenceMimeType: r.evidenceMimeType ?? null,
         status: r.status as CorrectionStatus,
         reviewNote: r.reviewNote,
         reviewedBy: r.reviewedBy,
@@ -2000,6 +2027,9 @@ export async function createCorrectionRequest(
         currentScore: existingGrade?.score ?? 0,
         requestedScore: input.requestedScore,
         reason: cleanReason,
+        evidenceFileName: input.evidenceFileName ?? null,
+        evidenceMimeType: input.evidenceMimeType ?? null,
+        evidenceData: input.evidenceData ?? null,
         status: "PENDING",
       },
       include: {
@@ -2019,6 +2049,9 @@ export async function createCorrectionRequest(
         currentScore: created.currentScore,
         requestedScore: created.requestedScore,
         reason: created.reason,
+        hasEvidence: Boolean(created.evidenceData),
+        evidenceFileName: created.evidenceFileName ?? null,
+        evidenceMimeType: created.evidenceMimeType ?? null,
         status: created.status as CorrectionStatus,
         reviewNote: created.reviewNote,
         reviewedBy: created.reviewedBy,
@@ -2050,6 +2083,9 @@ export async function createCorrectionRequest(
         currentScore: existingGrade?.score ?? 0,
         requestedScore: input.requestedScore,
         reason: cleanReason,
+        evidenceFileName: input.evidenceFileName ?? null,
+        evidenceMimeType: input.evidenceMimeType ?? null,
+        evidenceData: input.evidenceData ?? null,
         status: "PENDING",
         reviewNote: null,
         reviewedBy: null,
@@ -2138,6 +2174,9 @@ export async function reviewCorrectionRequest(
         currentScore: updated.currentScore,
         requestedScore: updated.requestedScore,
         reason: updated.reason,
+        hasEvidence: Boolean(updated.evidenceData),
+        evidenceFileName: updated.evidenceFileName ?? null,
+        evidenceMimeType: updated.evidenceMimeType ?? null,
         status: updated.status as CorrectionStatus,
         reviewNote: updated.reviewNote,
         reviewedBy: updated.reviewedBy,
@@ -3825,6 +3864,9 @@ export async function exportFullBackup(
           currentScore: c.currentScore,
           requestedScore: c.requestedScore,
           reason: c.reason,
+          evidenceFileName: c.evidenceFileName ?? null,
+          evidenceMimeType: c.evidenceMimeType ?? null,
+          evidenceData: c.evidenceData ?? null,
           status: c.status as CorrectionStatus,
           reviewNote: c.reviewNote,
           reviewedBy: c.reviewedBy,
@@ -4126,6 +4168,9 @@ export async function restoreFullBackup(
               currentScore: c.currentScore,
               requestedScore: c.requestedScore,
               reason: c.reason,
+              evidenceFileName: c.evidenceFileName ?? null,
+              evidenceMimeType: c.evidenceMimeType ?? null,
+              evidenceData: c.evidenceData ?? null,
               status: c.status,
               reviewNote: c.reviewNote ?? null,
               reviewedBy: c.reviewedBy ?? null,
@@ -4418,6 +4463,63 @@ export async function setStudentGradesFinalized(
         student.gradesFinalizedBy = null;
       }
       return buildMemoryDashboard();
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export async function getCorrectionEvidence(correctionId: string): Promise<{
+  studentId: string;
+  fileName: string;
+  mimeType: string;
+  dataBase64: string;
+}> {
+  try {
+    const row = await prisma.gradeCorrectionRequest.findUnique({
+      where: { id: correctionId },
+      select: {
+        studentId: true,
+        evidenceFileName: true,
+        evidenceMimeType: true,
+        evidenceData: true,
+      },
+    });
+    if (!row) {
+      throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+    }
+    if (!row.evidenceData || !row.evidenceMimeType) {
+      throw new ApiError(
+        "Pengajuan ini tidak memiliki lampiran bukti scan rapor.",
+        404
+      );
+    }
+    return {
+      studentId: row.studentId,
+      fileName: row.evidenceFileName || "bukti-rapor",
+      mimeType: row.evidenceMimeType,
+      dataBase64: row.evidenceData,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const row = store.correctionRequests.find((c) => c.id === correctionId);
+      if (!row) {
+        throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+      }
+      if (!row.evidenceData || !row.evidenceMimeType) {
+        throw new ApiError(
+          "Pengajuan ini tidak memiliki lampiran bukti scan rapor.",
+          404
+        );
+      }
+      return {
+        studentId: row.studentId,
+        fileName: row.evidenceFileName || "bukti-rapor",
+        mimeType: row.evidenceMimeType,
+        dataBase64: row.evidenceData,
+      };
     }
     handlePrismaKnownError(error);
   }

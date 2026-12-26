@@ -7,6 +7,31 @@ import {
   listCorrectionRequests,
 } from "@/lib/db-service";
 
+const MAX_EVIDENCE_BYTES = 3 * 1024 * 1024; // 3 MB
+
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
+function resolveMimeType(file: File): string | null {
+  const rawType = (file.type || "").toLowerCase().trim();
+  if (rawType === "image/jpg") return "image/jpeg";
+  if (ALLOWED_MIME_TYPES.has(rawType)) return rawType;
+
+  const lowerName = (file.name || "").toLowerCase();
+  if (lowerName.endsWith(".pdf")) return "application/pdf";
+  if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (lowerName.endsWith(".png")) return "image/png";
+  if (lowerName.endsWith(".webp")) return "image/webp";
+  return null;
+}
+
 const createCorrectionSchema = z.object({
   semester: z
     .number()
@@ -76,9 +101,73 @@ export async function POST(req: Request) {
   }
 
   try {
-    const body: unknown = await req.json();
-    const parsed = createCorrectionSchema.safeParse(body);
+    const contentType = req.headers.get("content-type") || "";
+    let rawPayload: {
+      semester: number;
+      subjectName: string;
+      requestedScore: number;
+      reason: string;
+    };
+    let evidenceFileName: string | null = null;
+    let evidenceMimeType: string | null = null;
+    let evidenceData: string | null = null;
 
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      rawPayload = {
+        semester: Number(formData.get("semester")),
+        subjectName: String(formData.get("subjectName") ?? ""),
+        requestedScore: Number(formData.get("requestedScore")),
+        reason: String(formData.get("reason") ?? ""),
+      };
+
+      const file = formData.get("evidence");
+      if (!(file instanceof File) || file.size === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Lampiran bukti scan rapor (PDF / JPG / PNG) wajib diunggah.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (file.size > MAX_EVIDENCE_BYTES) {
+        return NextResponse.json(
+          {
+            error:
+              "Ukuran file scan rapor maksimal 3 MB. Silakan perkecil ukuran file terlebih dahulu.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const resolvedMime = resolveMimeType(file);
+      if (!resolvedMime) {
+        return NextResponse.json(
+          {
+            error:
+              "Format file tidak didukung. Gunakan file PDF, JPG, JPEG, atau PNG.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const arrayBuf = await file.arrayBuffer();
+      evidenceFileName = file.name.slice(0, 150) || "scan-rapor";
+      evidenceMimeType = resolvedMime;
+      evidenceData = Buffer.from(arrayBuf).toString("base64");
+    } else {
+      const body = (await req.json()) as {
+        semester: number;
+        subjectName: string;
+        requestedScore: number;
+        reason: string;
+      };
+      rawPayload = body;
+    }
+
+    const parsed = createCorrectionSchema.safeParse(rawPayload);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -89,10 +178,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = await createCorrectionRequest(
-      auth.user.studentId,
-      parsed.data
-    );
+    const result = await createCorrectionRequest(auth.user.studentId, {
+      ...parsed.data,
+      evidenceFileName,
+      evidenceMimeType,
+      evidenceData,
+    });
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof ApiError) {

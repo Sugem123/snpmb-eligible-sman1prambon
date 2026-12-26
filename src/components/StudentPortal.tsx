@@ -8,17 +8,20 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  ExternalLink,
   FileEdit,
   GraduationCap,
   Info,
   Loader2,
   Lock,
   LogOut,
+  Paperclip,
   RefreshCw,
   Send,
   ShieldCheck,
   TrendingDown,
   TrendingUp,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
@@ -112,6 +115,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
   const [corrSubject, setCorrSubject] = useState<string>("");
   const [corrRequestedScore, setCorrRequestedScore] = useState<string>("");
   const [corrReason, setCorrReason] = useState<string>("");
+  const [corrEvidenceFile, setCorrEvidenceFile] = useState<File | null>(null);
   const [isSubmittingCorr, setIsSubmittingCorr] = useState(false);
   const [corrError, setCorrError] = useState<string | null>(null);
 
@@ -221,6 +225,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
     const matched = list.find((g) => g.subjectName === chosen);
     setCorrRequestedScore(matched && matched.score > 0 ? String(matched.score) : "");
     setCorrReason("");
+    setCorrEvidenceFile(null);
     setCorrError(null);
     setShowCorrectionModal(true);
   };
@@ -251,19 +256,30 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
       setCorrError("Tuliskan alasan pengajuan minimal 5 karakter.");
       return;
     }
+    if (!corrEvidenceFile) {
+      setCorrError(
+        "Wajib mengunggah bukti scan rapor (format PDF, JPG, atau PNG)."
+      );
+      return;
+    }
+    if (corrEvidenceFile.size > 3 * 1024 * 1024) {
+      setCorrError("Ukuran file scan rapor maksimal 3 MB.");
+      return;
+    }
 
     setIsSubmittingCorr(true);
     setCorrError(null);
     try {
+      const formData = new FormData();
+      formData.append("semester", String(corrSemester));
+      formData.append("subjectName", corrSubject);
+      formData.append("requestedScore", String(scoreNum));
+      formData.append("reason", corrReason.trim());
+      formData.append("evidence", corrEvidenceFile);
+
       const res = await fetch("/api/corrections", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          semester: corrSemester,
-          subjectName: corrSubject,
-          requestedScore: scoreNum,
-          reason: corrReason.trim(),
-        }),
+        body: formData,
       });
 
       const body = (await res.json()) as {
@@ -276,9 +292,10 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
       }
 
       setShowCorrectionModal(false);
+      setCorrEvidenceFile(null);
       showToast(
         "success",
-        "Pengajuan pembetulan nilai berhasil dikirim ke Panitia SNBP."
+        "Pengajuan pembetulan nilai & bukti scan rapor berhasil dikirim ke Panitia SNBP."
       );
       await fetchPortal();
     } catch {
@@ -1453,6 +1470,24 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                         {req.reason}
                       </p>
 
+                      {req.hasEvidence && (
+                        <div className="mt-2">
+                          <a
+                            href={`/api/corrections/${req.id}/evidence`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100"
+                          >
+                            <Paperclip className="h-3.5 w-3.5" />
+                            Lihat Bukti Scan Rapor
+                            {req.evidenceFileName
+                              ? ` (${req.evidenceFileName})`
+                              : ""}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
+
                       {(req.reviewNote || req.reviewedBy) && (
                         <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs text-indigo-900">
                           <span className="font-bold">
@@ -1601,6 +1636,66 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   required
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="corr-evidence-input"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Upload Bukti Scan Rapor{" "}
+                  <span className="font-normal text-slate-500">
+                    (Wajib — PDF / JPG / PNG, maks. 3 MB)
+                  </span>
+                </label>
+                <input
+                  id="corr-evidence-input"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setCorrEvidenceFile(file);
+                    setCorrError(null);
+                  }}
+                  className="hidden"
+                />
+                {!corrEvidenceFile ? (
+                  <label
+                    htmlFor="corr-evidence-input"
+                    className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 px-4 py-4 text-center transition hover:border-indigo-400 hover:bg-indigo-50/40"
+                  >
+                    <Upload className="h-5 w-5 text-indigo-500" />
+                    <span className="mt-1.5 text-xs font-bold text-slate-700">
+                      Pilih file scan/foto halaman rapor
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-slate-400">
+                      Format PDF, JPG, JPEG, atau PNG (maksimal 3 MB)
+                    </span>
+                  </label>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/50 px-3.5 py-2.5">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Paperclip className="h-4 w-4 shrink-0 text-indigo-600" />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-slate-800">
+                          {corrEvidenceFile.name}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          {Math.max(1, Math.round(corrEvidenceFile.size / 1024))}{" "}
+                          KB
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCorrEvidenceFile(null)}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-rose-600"
+                      title="Ganti file"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">

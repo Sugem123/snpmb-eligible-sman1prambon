@@ -6,8 +6,10 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  ExternalLink,
   FileEdit,
   Loader2,
+  Paperclip,
   RefreshCw,
   XCircle,
 } from "lucide-react";
@@ -341,6 +343,25 @@ export default function CorrectionRequestsPanel({
                     </span>{" "}
                     {item.reason}
                   </div>
+
+                  {/* Bukti Scan Rapor */}
+                  {item.hasEvidence && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <a
+                        href={`/api/corrections/${item.id}/evidence`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                        Lihat Bukti Scan Rapor
+                        {item.evidenceFileName
+                          ? ` (${item.evidenceFileName})`
+                          : ""}
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  )}
 
                   {/* Action area for PENDING vs Review summary for processed */}
                   {isPending ? (
