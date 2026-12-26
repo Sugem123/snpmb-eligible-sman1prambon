@@ -4658,3 +4658,277 @@ export async function revertApprovedCorrectionRequest(
     handlePrismaKnownError(error);
   }
 }
+
+
+export async function bulkReviewCorrectionRequests(
+  correctionIds: string[],
+  status: "APPROVED" | "REJECTED",
+  reviewNote: string | undefined,
+  reviewedBy: string
+): Promise<{
+  processedCount: number;
+  dashboard: DashboardPayload;
+}> {
+  const uniqueIds = Array.from(new Set(correctionIds.filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    throw new ApiError("Pilih minimal 1 pengajuan terlebih dahulu.", 400);
+  }
+  const cleanNote = reviewNote?.trim() ? reviewNote.trim() : null;
+
+  try {
+    const school = await ensureDefaultDataInDb();
+    const pendingItems = await prisma.gradeCorrectionRequest.findMany({
+      where: {
+        id: { in: uniqueIds },
+        status: "PENDING",
+      },
+    });
+
+    if (pendingItems.length === 0) {
+      throw new ApiError(
+        "Tidak ada pengajuan berstatus Menunggu (PENDING) yang dapat diproses.",
+        400
+      );
+    }
+
+    const now = new Date();
+    await prisma.$transaction(
+      async (tx) => {
+        if (status === "APPROVED") {
+          for (const item of pendingItems) {
+            await tx.subjectGrade.upsert({
+              where: {
+                studentId_semester_subjectName: {
+                  studentId: item.studentId,
+                  semester: item.semester,
+                  subjectName: item.subjectName,
+                },
+              },
+              update: { score: item.requestedScore },
+              create: {
+                studentId: item.studentId,
+                semester: item.semester,
+                subjectName: item.subjectName,
+                score: item.requestedScore,
+              },
+            });
+          }
+        }
+
+        await tx.gradeCorrectionRequest.updateMany({
+          where: { id: { in: pendingItems.map((i) => i.id) } },
+          data: {
+            status,
+            reviewNote: cleanNote,
+            reviewedBy,
+            reviewedAt: now,
+          },
+        });
+      },
+      { timeout: 30000 }
+    );
+
+    const dashboard = await recalculateAndSyncSchool(school.id);
+    return {
+      processedCount: pendingItems.length,
+      dashboard,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const nowIso = new Date().toISOString();
+      let processedCount = 0;
+
+      for (const item of store.correctionRequests) {
+        if (!uniqueIds.includes(item.id) || item.status !== "PENDING") continue;
+        processedCount += 1;
+        item.status = status;
+        item.reviewNote = cleanNote;
+        item.reviewedBy = reviewedBy;
+        item.reviewedAt = nowIso;
+        item.updatedAt = nowIso;
+
+        if (status === "APPROVED") {
+          const student = store.students.find((s) => s.id === item.studentId);
+          if (student) {
+            const gradeIdx = student.subjectGrades.findIndex(
+              (g) =>
+                g.semester === item.semester &&
+                g.subjectName.toLowerCase() === item.subjectName.toLowerCase()
+            );
+            if (gradeIdx !== -1) {
+              student.subjectGrades[gradeIdx] = {
+                ...student.subjectGrades[gradeIdx],
+                score: item.requestedScore,
+              };
+            } else {
+              student.subjectGrades.push({
+                id: createId("mem_grade"),
+                semester: item.semester,
+                subjectName: item.subjectName,
+                score: item.requestedScore,
+              });
+            }
+          }
+        }
+      }
+
+      if (processedCount === 0) {
+        throw new ApiError(
+          "Tidak ada pengajuan berstatus Menunggu (PENDING) yang dapat diproses.",
+          400
+        );
+      }
+
+      return {
+        processedCount,
+        dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function updateStudentCorrectionRequest(
+  correctionId: string,
+  studentId: string,
+  input: {
+    requestedScore: number;
+    reason: string;
+    evidenceFileName?: string | null;
+    evidenceMimeType?: string | null;
+    evidenceData?: string | null;
+  }
+): Promise<{
+  correction: GradeCorrectionRequestDto;
+  storageMode: StorageMode;
+}> {
+  const cleanReason = input.reason.trim();
+
+  try {
+    const existing = await prisma.gradeCorrectionRequest.findUnique({
+      where: { id: correctionId },
+      include: {
+        student: { select: { id: true, name: true, nisn: true, major: true, gradesFinalized: true } },
+      },
+    });
+    if (!existing) {
+      throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+    }
+    if (existing.studentId !== studentId) {
+      throw new ApiError("Anda tidak memiliki izin mengubah pengajuan ini.", 403);
+    }
+    if (existing.student.gradesFinalized) {
+      throw new ApiError(
+        "Nilai rapor Anda sudah difinalisasi dan dikunci. Hubungi Admin/Panitia jika perlu membuka kunci.",
+        400
+      );
+    }
+    if (existing.status === "APPROVED") {
+      throw new ApiError(
+        "Pengajuan yang sudah disetujui tidak dapat diubah lagi.",
+        400
+      );
+    }
+
+    const hasNewEvidence = Boolean(input.evidenceData && input.evidenceMimeType);
+    if (!hasNewEvidence && !existing.evidenceData) {
+      throw new ApiError(
+        "Lampiran bukti scan rapor (PDF / JPG / PNG) wajib diunggah.",
+        400
+      );
+    }
+
+    const updated = await prisma.gradeCorrectionRequest.update({
+      where: { id: correctionId },
+      data: {
+        requestedScore: input.requestedScore,
+        reason: cleanReason,
+        ...(hasNewEvidence
+          ? {
+              evidenceFileName: input.evidenceFileName ?? null,
+              evidenceMimeType: input.evidenceMimeType ?? null,
+              evidenceData: input.evidenceData ?? null,
+            }
+          : {}),
+        status: "PENDING",
+        reviewNote: null,
+        reviewedBy: null,
+        reviewedAt: null,
+      },
+      include: {
+        student: { select: { name: true, nisn: true, major: true } },
+      },
+    });
+
+    return {
+      correction: {
+        id: updated.id,
+        studentId: updated.studentId,
+        studentName: updated.student.name,
+        studentNisn: updated.student.nisn,
+        studentMajor: updated.student.major,
+        semester: updated.semester,
+        subjectName: updated.subjectName,
+        currentScore: updated.currentScore,
+        requestedScore: updated.requestedScore,
+        reason: updated.reason,
+        hasEvidence: Boolean(updated.evidenceData),
+        evidenceFileName: updated.evidenceFileName ?? null,
+        evidenceMimeType: updated.evidenceMimeType ?? null,
+        status: updated.status as CorrectionStatus,
+        reviewNote: updated.reviewNote,
+        reviewedBy: updated.reviewedBy,
+        reviewedAt: updated.reviewedAt ? updated.reviewedAt.toISOString() : null,
+        createdAt: updated.createdAt.toISOString(),
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+      storageMode: "postgres",
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const item = store.correctionRequests.find((c) => c.id === correctionId);
+      if (!item) {
+        throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+      }
+      if (item.studentId !== studentId) {
+        throw new ApiError("Anda tidak memiliki izin mengubah pengajuan ini.", 403);
+      }
+      if (item.status === "APPROVED") {
+        throw new ApiError(
+          "Pengajuan yang sudah disetujui tidak dapat diubah lagi.",
+          400
+        );
+      }
+      const hasNewEvidence = Boolean(input.evidenceData && input.evidenceMimeType);
+      if (!hasNewEvidence && !item.evidenceData) {
+        throw new ApiError(
+          "Lampiran bukti scan rapor (PDF / JPG / PNG) wajib diunggah.",
+          400
+        );
+      }
+
+      item.requestedScore = input.requestedScore;
+      item.reason = cleanReason;
+      if (hasNewEvidence) {
+        item.evidenceFileName = input.evidenceFileName ?? null;
+        item.evidenceMimeType = input.evidenceMimeType ?? null;
+        item.evidenceData = input.evidenceData ?? null;
+      }
+      item.status = "PENDING";
+      item.reviewNote = null;
+      item.reviewedBy = null;
+      item.reviewedAt = null;
+      item.updatedAt = new Date().toISOString();
+
+      return {
+        correction: mapMemoryCorrectionDto(store, item),
+        storageMode: "memory",
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}

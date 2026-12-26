@@ -65,6 +65,9 @@ export default function CorrectionRequestsPanel({
   const [activeFilter, setActiveFilter] = useState<CorrectionFilter>("ALL");
   const [revertingId, setRevertingId] = useState<string | null>(null);
   const [notesById, setNotesById] = useState<Record<string, string>>({});
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkNote, setBulkNote] = useState<string>("");
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   const loadCorrections = useCallback(async () => {
@@ -209,6 +212,93 @@ export default function CorrectionRequestsPanel({
     }
   };
 
+  const pendingInFiltered = useMemo(
+    () => filtered.filter((c) => c.status === "PENDING"),
+    [filtered]
+  );
+
+  const pendingWithoutEvidence = useMemo(
+    () => pendingInFiltered.filter((c) => !c.hasEvidence),
+    [pendingInFiltered]
+  );
+
+  const selectedPendingIds = useMemo(() => {
+    const validSet = new Set(pendingInFiltered.map((c) => c.id));
+    return selectedIds.filter((id) => validSet.has(id));
+  }, [selectedIds, pendingInFiltered]);
+
+  const allPendingSelected =
+    pendingInFiltered.length > 0 &&
+    selectedPendingIds.length === pendingInFiltered.length;
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllPending = () => {
+    if (allPendingSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingInFiltered.map((c) => c.id));
+    }
+  };
+
+  const selectPendingWithoutEvidence = () => {
+    setSelectedIds(pendingWithoutEvidence.map((c) => c.id));
+    setBulkNote(
+      "Mohon lengkapi bukti scan rapor (PDF/JPG) melalui tombol Perbaiki / Lengkapi Bukti Rapor di akun siswa."
+    );
+  };
+
+  const handleBulkReview = async (status: "APPROVED" | "REJECTED") => {
+    if (selectedPendingIds.length === 0 || isBulkProcessing) return;
+    setIsBulkProcessing(true);
+    try {
+      const res = await fetch("/api/corrections/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ids: selectedPendingIds,
+          status,
+          reviewNote: bulkNote.trim() || undefined,
+        }),
+      });
+      const body = (await res.json()) as {
+        processedCount?: number;
+        dashboard?: DashboardPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.dashboard) {
+        onNotify(
+          "error",
+          "Verifikasi massal gagal",
+          body.error ?? "Gagal memproses pengajuan terpilih."
+        );
+        return;
+      }
+
+      setSelectedIds([]);
+      setBulkNote("");
+      onDashboardUpdated(body.dashboard);
+      await loadCorrections();
+      onNotify(
+        status === "APPROVED" ? "success" : "info",
+        status === "APPROVED"
+          ? `${body.processedCount ?? 0} pengajuan disetujui`
+          : `${body.processedCount ?? 0} pengajuan ditolak`,
+        status === "APPROVED"
+          ? "Seluruh nilai rapor yang disetujui telah diperbarui & peringkat dihitung ulang."
+          : "Pengajuan terpilih ditandai ditolak. Siswa dapat memperbaiki & melengkapi bukti scan rapor."
+      );
+    } catch {
+      onNotify("error", "Kesalahan jaringan", "Gagal menghubungi server.");
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
   const tabs: { id: CorrectionFilter; label: string; count: number }[] = [
     { id: "ALL", label: "Semua", count: counts.ALL },
     { id: "PENDING", label: "Menunggu", count: counts.PENDING },
@@ -280,6 +370,87 @@ export default function CorrectionRequestsPanel({
 
       {/* Content */}
       <div className="p-5 sm:p-6">
+        {/* Bulk Selection Toolbar & Action Bar (for PENDING items) */}
+        {!isLoading && !error && pendingInFiltered.length > 0 && (
+          <div className="mb-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-800">
+                  <input
+                    type="checkbox"
+                    checked={allPendingSelected}
+                    onChange={toggleSelectAllPending}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  Pilih Semua Menunggu ({pendingInFiltered.length})
+                </label>
+
+                {pendingWithoutEvidence.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={selectPendingWithoutEvidence}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                    Pilih Tanpa Bukti Rapor ({pendingWithoutEvidence.length})
+                  </button>
+                )}
+              </div>
+
+              {selectedPendingIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  Batal Pilih ({selectedPendingIds.length})
+                </button>
+              )}
+            </div>
+
+            {selectedPendingIds.length > 0 && (
+              <div className="flex flex-col gap-2.5 border-t border-slate-200/80 pt-3 sm:flex-row sm:items-center">
+                <input
+                  type="text"
+                  value={bulkNote}
+                  onChange={(e) => setBulkNote(e.target.value)}
+                  disabled={isBulkProcessing}
+                  placeholder="Catatan massal opsional (mis. Mohon lengkapi bukti scan rapor PDF/JPG)"
+                  className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isBulkProcessing}
+                    onClick={() => void handleBulkReview("REJECTED")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    {isBulkProcessing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <XCircle className="h-3.5 w-3.5" />
+                    )}
+                    Tolak Terpilih ({selectedPendingIds.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBulkProcessing}
+                    onClick={() => void handleBulkReview("APPROVED")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {isBulkProcessing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    )}
+                    Setujui Terpilih ({selectedPendingIds.length})
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex items-center justify-center py-14 text-xs font-semibold text-slate-500">
             <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
@@ -305,19 +476,32 @@ export default function CorrectionRequestsPanel({
             {filtered.map((item) => {
               const delta = item.requestedScore - item.currentScore;
               const isPending = item.status === "PENDING";
-              const isBusy = processingId === item.id;
+              const isBusy = processingId === item.id || isBulkProcessing;
+              const isSelected = selectedPendingIds.includes(item.id);
 
               return (
                 <div
                   key={item.id}
                   className={`rounded-2xl border p-4 transition sm:p-5 ${
-                    isPending
+                    isSelected
+                      ? "border-indigo-400 bg-indigo-50/30 ring-2 ring-indigo-500/20"
+                      : isPending
                       ? "border-amber-200 bg-amber-50/20"
                       : "border-slate-200/80 bg-white"
                   }`}
                 >
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                    <div>
+                    <div className="flex items-start gap-3">
+                      {isPending && (
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelectOne(item.id)}
+                          aria-label={`Pilih pengajuan ${item.studentName}`}
+                          className="mt-1 h-4 w-4 shrink-0 cursor-pointer rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                      )}
+                      <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-bold text-slate-900">
                           {item.studentName}
@@ -328,6 +512,12 @@ export default function CorrectionRequestsPanel({
                         <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                           {item.studentMajor}
                         </span>
+                        {!item.hasEvidence && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                            <AlertTriangle className="h-3 w-3" />
+                            Belum Ada Bukti Rapor
+                          </span>
+                        )}
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -357,6 +547,7 @@ export default function CorrectionRequestsPanel({
                             {delta.toFixed(2)}
                           </span>
                         </span>
+                      </div>
                       </div>
                     </div>
 

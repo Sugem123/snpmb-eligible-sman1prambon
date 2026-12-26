@@ -116,6 +116,11 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
   const [corrRequestedScore, setCorrRequestedScore] = useState<string>("");
   const [corrReason, setCorrReason] = useState<string>("");
   const [corrEvidenceFile, setCorrEvidenceFile] = useState<File | null>(null);
+  const [editingCorrectionId, setEditingCorrectionId] = useState<string | null>(
+    null
+  );
+  const [editingCorrectionHasEvidence, setEditingCorrectionHasEvidence] =
+    useState(false);
   const [isSubmittingCorr, setIsSubmittingCorr] = useState(false);
   const [corrError, setCorrError] = useState<string | null>(null);
 
@@ -226,6 +231,20 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
     setCorrRequestedScore(matched && matched.score > 0 ? String(matched.score) : "");
     setCorrReason("");
     setCorrEvidenceFile(null);
+    setEditingCorrectionId(null);
+    setEditingCorrectionHasEvidence(false);
+    setCorrError(null);
+    setShowCorrectionModal(true);
+  };
+
+  const openEditCorrection = (req: GradeCorrectionRequestDto) => {
+    setEditingCorrectionId(req.id);
+    setEditingCorrectionHasEvidence(Boolean(req.hasEvidence));
+    setCorrSemester(req.semester);
+    setCorrSubject(req.subjectName);
+    setCorrRequestedScore(String(Math.round(req.requestedScore)));
+    setCorrReason(req.reason);
+    setCorrEvidenceFile(null);
     setCorrError(null);
     setShowCorrectionModal(true);
   };
@@ -256,13 +275,14 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
       setCorrError("Tuliskan alasan pengajuan minimal 5 karakter.");
       return;
     }
-    if (!corrEvidenceFile) {
+    const isEditing = Boolean(editingCorrectionId);
+    if (!corrEvidenceFile && (!isEditing || !editingCorrectionHasEvidence)) {
       setCorrError(
         "Wajib mengunggah bukti scan rapor (format PDF, JPG, atau PNG)."
       );
       return;
     }
-    if (corrEvidenceFile.size > 3 * 1024 * 1024) {
+    if (corrEvidenceFile && corrEvidenceFile.size > 3 * 1024 * 1024) {
       setCorrError("Ukuran file scan rapor maksimal 3 MB.");
       return;
     }
@@ -271,16 +291,25 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
     setCorrError(null);
     try {
       const formData = new FormData();
-      formData.append("semester", String(corrSemester));
-      formData.append("subjectName", corrSubject);
+      if (!isEditing) {
+        formData.append("semester", String(corrSemester));
+        formData.append("subjectName", corrSubject);
+      }
       formData.append("requestedScore", String(scoreNum));
       formData.append("reason", corrReason.trim());
-      formData.append("evidence", corrEvidenceFile);
+      if (corrEvidenceFile) {
+        formData.append("evidence", corrEvidenceFile);
+      }
 
-      const res = await fetch("/api/corrections", {
-        method: "POST",
-        body: formData,
-      });
+      const res = await fetch(
+        isEditing
+          ? `/api/corrections/${editingCorrectionId}`
+          : "/api/corrections",
+        {
+          method: isEditing ? "PUT" : "POST",
+          body: formData,
+        }
+      );
 
       const body = (await res.json()) as {
         correction?: GradeCorrectionRequestDto;
@@ -293,9 +322,13 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
 
       setShowCorrectionModal(false);
       setCorrEvidenceFile(null);
+      setEditingCorrectionId(null);
+      setEditingCorrectionHasEvidence(false);
       showToast(
         "success",
-        "Pengajuan pembetulan nilai & bukti scan rapor berhasil dikirim ke Panitia SNBP."
+        isEditing
+          ? "Pengajuan berhasil diperbaiki & dikirim ulang untuk verifikasi Panitia."
+          : "Pengajuan pembetulan nilai & bukti scan rapor berhasil dikirim ke Panitia SNBP."
       );
       await fetchPortal();
     } catch {
@@ -1470,8 +1503,8 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                         {req.reason}
                       </p>
 
-                      {req.hasEvidence && (
-                        <div className="mt-2">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        {req.hasEvidence ? (
                           <a
                             href={`/api/corrections/${req.id}/evidence`}
                             target="_blank"
@@ -1485,8 +1518,32 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                               : ""}
                             <ExternalLink className="h-3 w-3" />
                           </a>
-                        </div>
-                      )}
+                        ) : (
+                          req.status !== "APPROVED" && (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                              Belum ada bukti scan rapor
+                            </span>
+                          )
+                        )}
+
+                        {!student.gradesFinalized &&
+                          (req.status === "PENDING" ||
+                            req.status === "REJECTED") && (
+                            <button
+                              type="button"
+                              onClick={() => openEditCorrection(req)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white shadow-sm transition hover:bg-indigo-700"
+                            >
+                              <FileEdit className="h-3.5 w-3.5" />
+                              {!req.hasEvidence
+                                ? "Lengkapi Bukti Rapor"
+                                : req.status === "REJECTED"
+                                ? "Perbaiki & Ajukan Ulang"
+                                : "Perbaiki Pengajuan"}
+                            </button>
+                          )}
+                      </div>
 
                       {(req.reviewNote || req.reviewedBy) && (
                         <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-3 py-2 text-xs text-indigo-900">
@@ -1519,11 +1576,14 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
             <div className="flex items-start justify-between border-b border-slate-100 bg-slate-900 px-6 py-4 text-white">
               <div>
                 <h3 className="text-base font-bold">
-                  Ajukan Pembetulan Nilai Rapor
+                  {editingCorrectionId
+                    ? "Perbaiki / Lengkapi Bukti Pengajuan Nilai"
+                    : "Ajukan Pembetulan Nilai Rapor"}
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-300">
-                  Pengajuan akan diperiksa oleh Panitia SNBP berdasarkan buku
-                  rapor asli.
+                  {editingCorrectionId
+                    ? "Lengkapi bukti scan rapor (PDF/JPG) atau perbaiki data usulan lalu kirim ulang ke Panitia."
+                    : "Pengajuan akan diperiksa oleh Panitia SNBP berdasarkan buku rapor asli."}
                 </p>
               </div>
               <button
@@ -1549,10 +1609,11 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                   </label>
                   <select
                     value={corrSemester}
+                    disabled={Boolean(editingCorrectionId)}
                     onChange={(e) =>
                       handleSemesterSelectInModal(Number(e.target.value))
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                   >
                     {[1, 2, 3, 4, 5].map((s) => (
                       <option key={s} value={s}>
@@ -1568,6 +1629,7 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                   </label>
                   <select
                     value={corrSubject}
+                    disabled={Boolean(editingCorrectionId)}
                     onChange={(e) => {
                       const subj = e.target.value;
                       setCorrSubject(subj);
@@ -1645,7 +1707,9 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                 >
                   Upload Bukti Scan Rapor{" "}
                   <span className="font-normal text-slate-500">
-                    (Wajib — PDF / JPG / PNG, maks. 3 MB)
+                    {editingCorrectionId && editingCorrectionHasEvidence
+                      ? "(Opsional — unggah file baru untuk mengganti bukti sebelumnya)"
+                      : "(Wajib — PDF / JPG / PNG, maks. 3 MB)"}
                   </span>
                 </label>
                 <input
