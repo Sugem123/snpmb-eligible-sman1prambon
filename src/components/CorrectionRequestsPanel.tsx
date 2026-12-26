@@ -11,6 +11,7 @@ import {
   Loader2,
   Paperclip,
   RefreshCw,
+  RotateCcw,
   XCircle,
 } from "lucide-react";
 import type {
@@ -62,6 +63,7 @@ export default function CorrectionRequestsPanel({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<CorrectionFilter>("ALL");
+  const [revertingId, setRevertingId] = useState<string | null>(null);
   const [notesById, setNotesById] = useState<Record<string, string>>({});
   const [processingId, setProcessingId] = useState<string | null>(null);
 
@@ -112,6 +114,51 @@ export default function CorrectionRequestsPanel({
     if (activeFilter === "ALL") return corrections;
     return corrections.filter((c) => c.status === activeFilter);
   }, [corrections, activeFilter]);
+
+  const handleRevertApproved = async (item: GradeCorrectionRequestDto) => {
+    setProcessingId(item.id);
+    try {
+      const note =
+        (notesById[item.id] ?? "").trim() ||
+        "Persetujuan dibatalkan — mohon ajukan ulang dengan melampirkan bukti scan rapor (PDF/JPG).";
+      const res = await fetch(`/api/corrections/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status: "REVERT",
+          reviewNote: note,
+        }),
+      });
+      const body = (await res.json()) as {
+        correction?: GradeCorrectionRequestDto;
+        dashboard?: DashboardPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.correction || !body.dashboard) {
+        onNotify(
+          "error",
+          "Gagal membatalkan persetujuan",
+          body.error ?? "Terjadi kesalahan saat membatalkan persetujuan."
+        );
+        return;
+      }
+
+      setCorrections((prev) =>
+        prev.map((c) => (c.id === item.id ? body.correction! : c))
+      );
+      setRevertingId(null);
+      onDashboardUpdated(body.dashboard);
+      onNotify(
+        "success",
+        "Persetujuan dibatalkan & nilai dikembalikan",
+        `Nilai ${item.subjectName} (Sem ${item.semester}) milik ${item.studentName} dikembalikan ke ${Math.round(item.currentScore)}.`
+      );
+    } catch {
+      onNotify("error", "Kesalahan jaringan", "Gagal menghubungi server.");
+    } finally {
+      setProcessingId(null);
+    }
+  };
 
   const handleReview = async (
     item: GradeCorrectionRequestDto,
@@ -404,19 +451,85 @@ export default function CorrectionRequestsPanel({
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
-                      <span>
-                        <span className="font-semibold text-slate-700">
-                          Catatan Verifikator:
-                        </span>{" "}
-                        {item.reviewNote ?? "—"}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {item.reviewedBy ? `Oleh ${item.reviewedBy}` : ""}
-                        {item.reviewedAt
-                          ? ` • ${formatDateTime(item.reviewedAt)}`
-                          : ""}
-                      </span>
+                    <div className="mt-3 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+                        <span>
+                          <span className="font-semibold text-slate-700">
+                            Catatan Verifikator:
+                          </span>{" "}
+                          {item.reviewNote ?? "—"}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-[11px] text-slate-400">
+                            {item.reviewedBy ? `Oleh ${item.reviewedBy}` : ""}
+                            {item.reviewedAt
+                              ? ` • ${formatDateTime(item.reviewedAt)}`
+                              : ""}
+                          </span>
+                          {item.status === "APPROVED" &&
+                            revertingId !== item.id && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setRevertingId(item.id);
+                                  setNotesById((prev) => ({
+                                    ...prev,
+                                    [item.id]:
+                                      prev[item.id] ??
+                                      "Persetujuan dibatalkan — mohon ajukan ulang dengan melampirkan bukti scan rapor (PDF/JPG).",
+                                  }));
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                Batalkan Persetujuan
+                              </button>
+                            )}
+                        </div>
+                      </div>
+
+                      {item.status === "APPROVED" &&
+                        revertingId === item.id && (
+                          <div className="flex flex-col gap-2.5 rounded-xl border border-rose-200 bg-rose-50/70 p-3 sm:flex-row sm:items-center">
+                            <input
+                              type="text"
+                              value={notesById[item.id] ?? ""}
+                              onChange={(e) =>
+                                setNotesById((prev) => ({
+                                  ...prev,
+                                  [item.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Alasan pembatalan (akan tampil di akun siswa)"
+                              className="flex-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs text-slate-800 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                            />
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setRevertingId(null)}
+                                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Tutup
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleRevertApproved(item)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                )}
+                                Ya, Batalkan & Kembalikan Nilai ke{" "}
+                                {Math.round(item.currentScore)}
+                              </button>
+                            </div>
+                          </div>
+                        )}
                     </div>
                   )}
                 </div>
