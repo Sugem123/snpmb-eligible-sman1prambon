@@ -8,6 +8,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
+  ClipboardCheck,
   Database,
   Download,
   FileDown,
@@ -44,6 +45,7 @@ import EligibilityDecisionModal from "./EligibilityDecisionModal";
 import ExcelImportModal from "./ExcelImportModal";
 import FillQuotaModal from "./FillQuotaModal";
 import GradeEditorModal from "./GradeEditorModal";
+import GradeVerificationMonitorPanel from "./GradeVerificationMonitorPanel";
 import KpiAndChartSection from "./KpiAndChartSection";
 import RankingTable from "./RankingTable";
 import SchoolConfigPanel, { type ConfigTab } from "./SchoolConfigPanel";
@@ -52,6 +54,7 @@ import UserManagementPanel from "./UserManagementPanel";
 
 type DashboardTab =
   | "ranking"
+  | "verification"
   | "corrections"
   | "decline-requests"
   | "users"
@@ -65,6 +68,11 @@ const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
     title: "Pemeringkatan & Kuota SNBP",
     subtitle:
       "Ringkasan KPI, distribusi nilai, dan pemeringkatan siswa eligible",
+  },
+  verification: {
+    title: "Monitoring Verifikasi Nilai Siswa",
+    subtitle:
+      "Pantau siswa yang sudah dan belum memfinalisasi nilai rapor per kelas",
   },
   corrections: {
     title: "Pembetulan Nilai Rapor",
@@ -685,6 +693,33 @@ export default function SnpmbDashboard({
 
               <button
                 type="button"
+                onClick={() => selectTab("verification")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "verification"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <ClipboardCheck className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Monitoring Verifikasi</span>
+                </span>
+                {dashboard && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      activeTab === "verification"
+                        ? "bg-white/20 text-white"
+                        : "bg-emerald-500/20 text-emerald-300"
+                    }`}
+                  >
+                    {dashboard.students.filter((s) => s.gradesFinalized).length}/
+                    {dashboard.students.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => selectTab("corrections")}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
                   activeTab === "corrections"
@@ -1139,6 +1174,14 @@ export default function SnpmbDashboard({
                   activeSection={currentSettingsSection}
                   onSectionChange={handleSettingsSectionChange}
                   standalone
+                />
+              )}
+
+              {activeTab === "verification" && (
+                <GradeVerificationMonitorPanel
+                  students={dashboard.students}
+                  onToggleGradeLock={handleToggleGradeLock}
+                  onNotify={pushToast}
                 />
               )}
 
