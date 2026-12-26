@@ -68,6 +68,8 @@ export async function GET(req: Request) {
           name: s.name,
           className: cls,
           major: s.major,
+          gradesFinalized: Boolean(s.gradesFinalized),
+          gradesFinalizedAt: s.gradesFinalizedAt ?? null,
         };
       })
       .sort((a, b) => {
