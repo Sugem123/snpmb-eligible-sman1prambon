@@ -118,6 +118,43 @@ export default function CorrectionRequestsPanel({
     return corrections.filter((c) => c.status === activeFilter);
   }, [corrections, activeFilter]);
 
+  const handleReopenToPending = async (item: GradeCorrectionRequestDto) => {
+    setProcessingId(item.id);
+    try {
+      const res = await fetch(`/api/corrections/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "REOPEN" }),
+      });
+      const body = (await res.json()) as {
+        correction?: GradeCorrectionRequestDto;
+        dashboard?: DashboardPayload;
+        error?: string;
+      };
+      if (!res.ok || !body.correction || !body.dashboard) {
+        onNotify(
+          "error",
+          "Gagal mengembalikan status",
+          body.error ?? "Terjadi kesalahan saat mengembalikan ke Menunggu."
+        );
+        return;
+      }
+      setCorrections((prev) =>
+        prev.map((c) => (c.id === item.id ? body.correction! : c))
+      );
+      onDashboardUpdated(body.dashboard);
+      onNotify(
+        "success",
+        "Dikembalikan ke Menunggu Verifikasi",
+        `Pengajuan ${item.studentName} (${item.subjectName} Sem ${item.semester}) kembali berstatus Menunggu.`
+      );
+    } catch {
+      onNotify("error", "Kesalahan jaringan", "Gagal menghubungi server.");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   const handleRevertApproved = async (item: GradeCorrectionRequestDto) => {
     setProcessingId(item.id);
     try {
@@ -657,6 +694,21 @@ export default function CorrectionRequestsPanel({
                               ? ` • ${formatDateTime(item.reviewedAt)}`
                               : ""}
                           </span>
+                          {item.status === "REJECTED" && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleReopenToPending(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3 w-3" />
+                              )}
+                              Batalkan Tolak (Kembali ke Menunggu)
+                            </button>
+                          )}
                           {item.status === "APPROVED" &&
                             revertingId !== item.id && (
                               <button

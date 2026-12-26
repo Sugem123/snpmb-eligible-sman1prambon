@@ -4932,3 +4932,126 @@ export async function updateStudentCorrectionRequest(
     handlePrismaKnownError(error);
   }
 }
+
+
+export async function reopenCorrectionRequestToPending(
+  correctionId: string
+): Promise<{
+  correction: GradeCorrectionRequestDto;
+  dashboard: DashboardPayload;
+}> {
+  try {
+    const existing = await prisma.gradeCorrectionRequest.findUnique({
+      where: { id: correctionId },
+      include: {
+        student: { select: { id: true, schoolId: true } },
+      },
+    });
+    if (!existing) {
+      throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+    }
+    if (existing.status === "PENDING") {
+      throw new ApiError("Pengajuan ini sudah berstatus Menunggu.", 400);
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (existing.status === "APPROVED") {
+        await tx.subjectGrade.upsert({
+          where: {
+            studentId_semester_subjectName: {
+              studentId: existing.studentId,
+              semester: existing.semester,
+              subjectName: existing.subjectName,
+            },
+          },
+          update: { score: existing.currentScore },
+          create: {
+            studentId: existing.studentId,
+            semester: existing.semester,
+            subjectName: existing.subjectName,
+            score: existing.currentScore,
+          },
+        });
+      }
+
+      return tx.gradeCorrectionRequest.update({
+        where: { id: correctionId },
+        data: {
+          status: "PENDING",
+          reviewNote: null,
+          reviewedBy: null,
+          reviewedAt: null,
+        },
+        include: {
+          student: { select: { name: true, nisn: true, major: true } },
+        },
+      });
+    });
+
+    const dashboard = await recalculateAndSyncSchool(existing.student.schoolId);
+
+    return {
+      correction: {
+        id: updated.id,
+        studentId: updated.studentId,
+        studentName: updated.student.name,
+        studentNisn: updated.student.nisn,
+        studentMajor: updated.student.major,
+        semester: updated.semester,
+        subjectName: updated.subjectName,
+        currentScore: updated.currentScore,
+        requestedScore: updated.requestedScore,
+        reason: updated.reason,
+        hasEvidence: Boolean(updated.evidenceData),
+        evidenceFileName: updated.evidenceFileName ?? null,
+        evidenceMimeType: updated.evidenceMimeType ?? null,
+        status: updated.status as CorrectionStatus,
+        reviewNote: updated.reviewNote,
+        reviewedBy: updated.reviewedBy,
+        reviewedAt: null,
+        createdAt: updated.createdAt.toISOString(),
+        updatedAt: updated.updatedAt.toISOString(),
+      },
+      dashboard,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const item = store.correctionRequests.find((c) => c.id === correctionId);
+      if (!item) {
+        throw new ApiError("Pengajuan pembetulan nilai tidak ditemukan.", 404);
+      }
+      if (item.status === "PENDING") {
+        throw new ApiError("Pengajuan ini sudah berstatus Menunggu.", 400);
+      }
+      if (item.status === "APPROVED") {
+        const student = store.students.find((s) => s.id === item.studentId);
+        if (student) {
+          const gradeIdx = student.subjectGrades.findIndex(
+            (g) =>
+              g.semester === item.semester &&
+              g.subjectName.toLowerCase() === item.subjectName.toLowerCase()
+          );
+          if (gradeIdx !== -1) {
+            student.subjectGrades[gradeIdx] = {
+              ...student.subjectGrades[gradeIdx],
+              score: item.currentScore,
+            };
+          }
+        }
+      }
+      item.status = "PENDING";
+      item.reviewNote = null;
+      item.reviewedBy = null;
+      item.reviewedAt = null;
+      item.updatedAt = new Date().toISOString();
+
+      return {
+        correction: mapMemoryCorrectionDto(store, item),
+        dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}

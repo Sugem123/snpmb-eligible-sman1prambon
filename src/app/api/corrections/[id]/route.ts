@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import {
   ApiError,
+  reopenCorrectionRequestToPending,
   revertApprovedCorrectionRequest,
   reviewCorrectionRequest,
   updateStudentCorrectionRequest,
@@ -34,9 +35,9 @@ function resolveMimeType(file: File): string | null {
 }
 
 const reviewSchema = z.object({
-  status: z.enum(["APPROVED", "REJECTED", "REVERT"], {
+  status: z.enum(["APPROVED", "REJECTED", "REVERT", "REOPEN"], {
     errorMap: () => ({
-      message: "Status verifikasi harus APPROVED, REJECTED, atau REVERT.",
+      message: "Status verifikasi harus APPROVED, REJECTED, REVERT, atau REOPEN.",
     }),
   }),
   reviewNote: z
@@ -90,7 +91,9 @@ export async function PATCH(req: Request, context: RouteContext) {
 
     const reviewedBy = `${auth.user.name} (${auth.user.role})`;
     const result =
-      parsed.data.status === "REVERT"
+      parsed.data.status === "REOPEN"
+        ? await reopenCorrectionRequestToPending(id)
+        : parsed.data.status === "REVERT"
         ? await revertApprovedCorrectionRequest(
             id,
             parsed.data.reviewNote,
