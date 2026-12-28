@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
+  ArrowUpRight,
   BookOpen,
+  CheckCircle2,
+  Eye,
+  EyeOff,
   GraduationCap,
-  KeyRound,
   Loader2,
+  Lock,
   ShieldCheck,
-  UserCheck,
-  Users,
 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
 import type { StorageMode } from "@/lib/db-service";
@@ -26,14 +27,65 @@ interface LoginResponseBody {
   error?: string;
 }
 
+interface PublicStats {
+  schoolName: string;
+  npsn: string;
+  academicYear: string;
+  activeSemesters: number;
+  classCount: number;
+  totalStudents: number;
+  finalizedCount: number;
+}
+
 export default function LoginView({
   storageMode,
   onLoginSuccess,
 }: LoginViewProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [stats, setStats] = useState<PublicStats | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/ceknilai", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            school?: {
+              name: string;
+              npsn: string;
+              academicYear: string;
+              activeSemesters: number;
+            };
+            classes?: string[];
+            students?: { gradesFinalized?: boolean }[];
+          } | null
+        ) => {
+          if (!active || !data?.school || !Array.isArray(data.students)) return;
+          const totalStudents = data.students.length;
+          const finalizedCount = data.students.filter(
+            (s) => s.gradesFinalized
+          ).length;
+          setStats({
+            schoolName: data.school.name,
+            npsn: data.school.npsn,
+            academicYear: data.school.academicYear,
+            activeSemesters: data.school.activeSemesters,
+            classCount: data.classes?.length ?? 0,
+            totalStudents,
+            finalizedCount,
+          });
+        }
+      )
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const performLogin = async (u: string, p: string) => {
     setIsSubmitting(true);
@@ -67,204 +119,319 @@ export default function LoginView({
     await performLogin(username, password);
   };
 
-  return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-4 sm:p-6">
-      {/* Ambient decorative glows */}
-      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-emerald-500/15 blur-3xl" />
+  const finalizedPct =
+    stats && stats.totalStudents > 0
+      ? Math.round((stats.finalizedCount / stats.totalStudents) * 100)
+      : 0;
 
-      <div className="animate-modal-in relative grid w-full max-w-5xl grid-cols-1 overflow-hidden rounded-3xl border border-white/15 bg-white/95 shadow-2xl backdrop-blur-xl lg:grid-cols-12">
-        {/* Left Brand & Portal Overview Panel */}
-        <div className="relative flex flex-col justify-between bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-8 text-white lg:col-span-5 lg:p-10">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
-                <GraduationCap className="h-6 w-6" />
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] text-[#0C1B33]">
+      <div className="animate-fade-in grid min-h-screen grid-cols-1 lg:grid-cols-12">
+        {/* LEFT EDITORIAL CANVAS */}
+        <section className="relative flex flex-col justify-between overflow-hidden px-6 py-8 sm:px-10 lg:col-span-7 lg:px-14 lg:py-12 xl:px-20">
+          {/* Subtle architectural blueprint grid */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-[0.45]"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(12, 27, 51, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(12, 27, 51, 0.04) 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
+            }}
+          />
+
+          {/* Top Institutional Header */}
+          <header className="relative flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/90 pb-5">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0C1B33] text-[#E6C88B] shadow-sm">
+                <GraduationCap className="h-5 w-5" />
               </div>
               <div>
-                <span className="inline-flex items-center rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-200">
-                  PDSS • SNPMB 2026
-                </span>
+                <p className="text-sm font-bold tracking-tight text-[#0C1B33]">
+                  {stats?.schoolName ?? "SMA Negeri 1 Prambon"}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {stats
+                    ? `NPSN ${stats.npsn}, Tahun Ajaran ${stats.academicYear}`
+                    : "Portal Resmi PDSS dan SNPMB"}
+                </p>
               </div>
             </div>
 
-            <h1 className="mt-5 text-2xl font-extrabold leading-tight tracking-tight text-white">
-              Sistem Penentuan Siswa Eligible SNPMB (SNBP)
+            <Link
+              href="/ceknilai"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0C1B33] shadow-sm transition hover:border-[#0C1B33] hover:bg-slate-50"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#15305B]" />
+              Cek Nilai Tanpa Login
+              <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+            </Link>
+          </header>
+
+          {/* Main Editorial Hero */}
+          <div className="relative my-10 max-w-2xl lg:my-12">
+            {/* Restrained brass rule */}
+            <div className="mb-6 flex items-center gap-3">
+              <span className="h-[2px] w-10 bg-[#B8893A]" />
+              <span className="text-xs font-semibold text-[#8C6523]">
+                Seleksi Nasional Berdasarkan Prestasi 2026
+              </span>
+            </div>
+
+            <h1 className="font-serif text-4xl font-semibold leading-[1.12] tracking-[-0.02em] text-[#0C1B33] sm:text-5xl xl:text-[3.35rem]">
+              Verifikasi Nilai Rapor dan Pemeringkatan Siswa Eligible
             </h1>
-            <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
-              Platform terpadu untuk pemeringkatan nilai rapor Semester 1–5,
-              konfirmasi kuota sekolah, dan transparansi verifikasi nilai siswa.
+
+            <p className="mt-5 max-w-[60ch] text-[15px] leading-relaxed text-slate-600">
+              Portal resmi untuk memeriksa kesesuaian nilai rapor Semester 1
+              sampai {stats?.activeSemesters ?? 5}, mengajukan pembetulan
+              berbasis bukti scan rapor, serta memantau progres finalisasi
+              kelas secara transparan.
             </p>
 
-            {/* 3 Portal Highlights */}
-            <div className="mt-7 space-y-3">
-              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300">
-                  <ShieldCheck className="h-4 w-4" />
+            {/* Live Verification Progress Block (real production data) */}
+            {stats && stats.totalStudents > 0 && (
+              <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-soft">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500">
+                      Progres verifikasi nilai Kelas XII saat ini
+                    </p>
+                    <p className="mt-1 flex items-baseline gap-2">
+                      <span className="font-serif text-3xl font-semibold tabular-nums text-[#0C1B33]">
+                        {stats.finalizedCount}
+                      </span>
+                      <span className="text-sm font-medium text-slate-500">
+                        dari {stats.totalStudents} siswa ({stats.classCount}{" "}
+                        kelas) telah memfinalisasi nilai
+                      </span>
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 font-mono text-xs font-bold tabular-nums text-teal-800 ring-1 ring-teal-200/80">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-teal-700" />
+                    {finalizedPct}% selesai
+                  </span>
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-white">
-                    Portal Admin Sekolah
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                    Konfigurasi akreditasi, e-Rapor PDSS, impor/ekspor data, dan
-                    manajemen seluruh akun pengguna.
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
-                  <UserCheck className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">
-                    Portal Panitia SNBP
-                  </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                    Kelola nilai rapor mapel, konfirmasi Terima/Tolak eligible
-                    berbasis surat resmi, dan verifikasi pembetulan nilai.
-                  </p>
+                <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-[#0F766E] transition-all duration-500"
+                    style={{ width: `${finalizedPct}%` }}
+                  />
                 </div>
               </div>
+            )}
 
-              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/5 p-3.5">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
-                  <Users className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Portal Siswa</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                    Cek status eligible, grafik perkembangan nilai S1–S5, dan
-                    ajukan pembetulan apabila terdapat selisih nilai rapor.
+            {/* True 3-Step Sequential Student Flow */}
+            <div className="mt-9">
+              <h2 className="text-xs font-bold text-slate-500">
+                Alur verifikasi nilai untuk siswa
+              </h2>
+              <ol className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <li className="border-t-2 border-[#0C1B33] pt-3">
+                  <span className="font-mono text-xs font-bold text-[#B8893A]">
+                    01
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-[#0C1B33]">
+                    Cocokkan nilai rapor
                   </p>
-                </div>
-              </div>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Masuk dengan NISN lalu periksa nilai tiap mata pelajaran
+                    Semester 1–{stats?.activeSemesters ?? 5} sesuai buku rapor
+                    asli.
+                  </p>
+                </li>
+
+                <li className="border-t-2 border-slate-300 pt-3">
+                  <span className="font-mono text-xs font-bold text-[#B8893A]">
+                    02
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-[#0C1B33]">
+                    Ajukan pembetulan
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Jika terdapat selisih, kirim usulan perbaikan beserta
+                    lampiran scan atau foto halaman rapor (PDF/JPG).
+                  </p>
+                </li>
+
+                <li className="border-t-2 border-slate-300 pt-3">
+                  <span className="font-mono text-xs font-bold text-[#B8893A]">
+                    03
+                  </span>
+                  <p className="mt-1 text-sm font-bold text-[#0C1B33]">
+                    Finalisasi dan kunci
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Apabila seluruh nilai sudah benar, tekan Finalisasi untuk
+                    mengunci data rapor Anda.
+                  </p>
+                </li>
+              </ol>
             </div>
           </div>
 
-          <div className="mt-8 flex items-center justify-between border-t border-white/10 pt-4 text-[11px] text-slate-400">
-            <span>Autentikasi RBAC Aman</span>
+          {/* Subtle Editorial Footer */}
+          <footer className="relative flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/90 pt-4 text-xs text-slate-500">
+            <span>Panitia SNBP {stats?.schoolName ?? "SMA Negeri 1 Prambon"}</span>
             {storageMode && (
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-500">
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
+                  className={`h-2 w-2 rounded-full ${
                     storageMode === "postgres"
-                      ? "bg-emerald-400"
-                      : "bg-amber-400"
+                      ? "bg-teal-600"
+                      : "bg-amber-500"
                   }`}
                 />
                 {storageMode === "postgres"
-                  ? "PostgreSQL"
-                  : "Mode Simulasi Lokal"}
+                  ? "Basis data terhubung"
+                  : "Mode simulasi lokal"}
               </span>
             )}
-          </div>
-        </div>
+          </footer>
+        </section>
 
-        {/* Right Login Form */}
-        <div className="flex flex-col justify-center p-8 lg:col-span-7 lg:p-10">
-          <div className="mb-6">
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-900">
-              Masuk ke Portal SNPMB
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Gunakan username staf/panitia atau NISN (bagi siswa) beserta kata
-              sandi akun Anda.
-            </p>
-          </div>
+        {/* RIGHT SIGN-IN SANCTUARY PANEL */}
+        <aside className="relative flex flex-col justify-center bg-[#0C1B33] px-6 py-10 text-white sm:px-10 lg:col-span-5 lg:px-12 xl:px-16">
+          {/* Thin top brass accent line on mobile, left hairline on desktop */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 hidden w-px bg-gradient-to-b from-transparent via-[#B8893A]/50 to-transparent lg:block"
+          />
 
-          {errorMessage && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-username"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
-              >
-                Username atau NISN Siswa
-              </label>
-              <input
-                id="login-username"
-                type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Masukkan username atau NISN siswa"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm font-medium text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                required
-              />
+          <div className="mx-auto w-full max-w-md">
+            <div className="mb-8">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-[#E6C88B]">
+                <Lock className="h-3.5 w-3.5" />
+                Akses Portal Terverifikasi
+              </div>
+              <h2 className="mt-4 font-serif text-3xl font-semibold tracking-tight text-white">
+                Masuk ke akun Anda
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                Siswa masuk menggunakan NISN dan kata sandi. Admin sekolah dan
+                Panitia SNBP masuk dengan username staf.
+              </p>
             </div>
 
-            <div>
-              <label
-                htmlFor="login-password"
-                className="mb-1.5 block text-xs font-semibold text-slate-700"
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mb-6 flex items-start gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 py-3 text-xs font-medium text-rose-100"
               >
-                Kata Sandi
-              </label>
-              <div className="relative">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label
+                  htmlFor="login-username"
+                  className="mb-2 block text-xs font-semibold text-slate-200"
+                >
+                  NISN Siswa atau Username Staf
+                </label>
                 <input
-                  id="login-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan kata sandi"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 pr-10 text-sm font-medium text-slate-900 transition placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  id="login-username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Masukkan 10 digit NISN atau username"
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.07] px-4 py-3.5 text-sm font-medium text-white transition placeholder:text-slate-400 focus:border-[#E6C88B] focus:bg-white/[0.11] focus:outline-none focus:ring-2 focus:ring-[#E6C88B]/25"
                   required
                 />
-                <KeyRound className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               </div>
+
+              <div>
+                <label
+                  htmlFor="login-password"
+                  className="mb-2 block text-xs font-semibold text-slate-200"
+                >
+                  Kata Sandi
+                </label>
+                <div className="relative">
+                  <input
+                    id="login-password"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi akun"
+                    className="w-full rounded-xl border border-white/15 bg-white/[0.07] px-4 py-3.5 pr-11 text-sm font-medium text-white transition placeholder:text-slate-400 focus:border-[#E6C88B] focus:bg-white/[0.11] focus:outline-none focus:ring-2 focus:ring-[#E6C88B]/25"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword
+                        ? "Sembunyikan kata sandi"
+                        : "Tampilkan kata sandi"
+                    }
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting || !username.trim() || !password}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#E6C88B] px-5 py-3.5 text-sm font-bold text-[#0C1B33] shadow-sm transition hover:bg-[#f0d6a0] focus:outline-none focus:ring-2 focus:ring-[#E6C88B]/50 disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-slate-400"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memverifikasi akun...
+                  </>
+                ) : (
+                  "Masuk ke Portal"
+                )}
+              </button>
+            </form>
+
+            {/* Public Quick Access Divider */}
+            <div className="mt-8 border-t border-white/10 pt-6">
+              <p className="text-xs font-semibold text-slate-300">
+                Ingin melihat nilai rapor atau memantau kelas tanpa login?
+              </p>
+              <Link
+                href="/ceknilai"
+                className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-3.5 transition hover:border-[#E6C88B]/60 hover:bg-white/[0.09]"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#15305B] text-[#E6C88B]">
+                    <BookOpen className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-bold text-white">
+                      Buka Halaman Cek Nilai & Pantau Kelas
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-300">
+                      Hanya lihat untuk siswa dan Wali Kelas. Perubahan nilai
+                      tetap melalui login.
+                    </p>
+                  </div>
+                </div>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-[#E6C88B]" />
+              </Link>
             </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitting || !username.trim() || !password}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Memverifikasi Akun...
-                </>
-              ) : (
-                <>
-                  Masuk Sekarang
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Cek Nilai Langsung Tanpa Login */}
-          <div className="mt-7 border-t border-slate-200/80 pt-6">
-            <Link
-              href="/ceknilai"
-              className="group flex items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-3.5 transition hover:border-indigo-300 hover:bg-indigo-50"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-                  <BookOpen className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-700">
-                    Cek Langsung Nilai Rapor Siswa
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-600">
-                    Lihat nilai rapor tanpa login. Pengajuan pembetulan nilai tetap memerlukan login.
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="h-4 w-4 shrink-0 text-indigo-600 transition-transform group-hover:translate-x-0.5" />
-            </Link>
+            <div className="mt-7 flex items-center gap-2 text-[11px] text-slate-400">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#E6C88B]" />
+              <span>
+                Dilindungi autentikasi berbasis peran (Siswa, Panitia, Admin).
+              </span>
+            </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

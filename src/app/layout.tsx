@@ -22,7 +22,7 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
         <link
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
           rel="stylesheet"
         />
       </head>
@@ -30,6 +30,7 @@ export default function RootLayout({
         style={
           {
             "--font-plus-jakarta": '"Plus Jakarta Sans"',
+            "--font-newsreader": '"Newsreader"',
             "--font-jetbrains-mono": '"JetBrains Mono"',
           } as React.CSSProperties
         }
