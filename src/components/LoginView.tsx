@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  GraduationCap,
   Loader2,
   Lock,
   ShieldCheck,
@@ -143,8 +142,12 @@ export default function LoginView({
           {/* Top Institutional Header */}
           <header className="relative flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/90 pb-5">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0C1B33] text-[#E6C88B] shadow-sm">
-                <GraduationCap className="h-5 w-5" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200/80">
+                <img
+                  src="/logo-smapra.png"
+                  alt="Logo SMA Negeri 1 Prambon"
+                  className="h-full w-full object-contain"
+                />
               </div>
               <div>
                 <p className="text-sm font-bold tracking-tight text-[#0C1B33]">

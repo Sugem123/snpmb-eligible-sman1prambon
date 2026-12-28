@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { GraduationCap, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import type { SessionUser } from "@/lib/auth";
 import type { StorageMode } from "@/lib/db-service";
 import LoginView from "./LoginView";
@@ -50,9 +50,13 @@ export default function AppShell() {
 
   if (isCheckingAuth) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 text-white">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
-          <GraduationCap className="h-7 w-7" />
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#0C1B33] text-white">
+        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/95 p-2 shadow-lg ring-1 ring-white/20">
+          <img
+            src="/logo-smapra.png"
+            alt="Logo SMA Negeri 1 Prambon"
+            className="h-full w-full object-contain"
+          />
         </div>
         <div className="mt-4 flex items-center gap-2 text-sm font-semibold text-slate-200">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />

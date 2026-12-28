@@ -10,7 +10,6 @@ import {
   Compass,
   ExternalLink,
   FileEdit,
-  GraduationCap,
   Info,
   Loader2,
   Lock,
@@ -531,8 +530,12 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl" />
         <div className="relative mx-auto flex max-w-6xl flex-col justify-between gap-4 px-4 py-5 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-indigo-200 ring-1 ring-white/20">
-              <GraduationCap className="h-6 w-6" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/95 p-1.5 shadow-sm ring-1 ring-white/25">
+              <img
+                src="/logo-smapra.png"
+                alt="Logo SMA Negeri 1 Prambon"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">

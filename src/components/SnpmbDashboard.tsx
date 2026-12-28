@@ -14,7 +14,6 @@ import {
   FileDown,
   FileEdit,
   FileSpreadsheet,
-  GraduationCap,
   Layers,
   Loader2,
   LogOut,
@@ -622,8 +621,12 @@ export default function SnpmbDashboard({
         {/* Brand Header */}
         <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
-              <GraduationCap className="h-5 w-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/95 p-1 shadow-sm ring-1 ring-white/20">
+              <img
+                src="/logo-smapra.png"
+                alt="Logo SMA Negeri 1 Prambon"
+                className="h-full w-full object-contain"
+              />
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold tracking-tight text-white">
