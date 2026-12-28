@@ -1,27 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Clock,
   ExternalLink,
   FileEdit,
   Loader2,
+  Lock,
   Paperclip,
   RefreshCw,
   RotateCcw,
+  X,
   XCircle,
 } from "lucide-react";
 import type {
   DashboardPayload,
+  DashboardStudentDto,
   GradeCorrectionRequestDto,
 } from "@/lib/db-service";
+import { groupSubjectGradesForSemester } from "@/lib/subject-order";
 
 type CorrectionFilter = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
 
 interface CorrectionRequestsPanelProps {
+  students: DashboardStudentDto[];
   onDashboardUpdated: (dashboard: DashboardPayload) => void;
   onNotify: (
     type: "success" | "error" | "info",
@@ -54,6 +60,7 @@ function formatDateTime(iso: string): string {
 }
 
 export default function CorrectionRequestsPanel({
+  students,
   onDashboardUpdated,
   onNotify,
 }: CorrectionRequestsPanelProps) {
@@ -68,6 +75,42 @@ export default function CorrectionRequestsPanel({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkNote, setBulkNote] = useState<string>("");
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+
+  // Floating Student Grades Drawer/Modal
+  const [viewingGradesTarget, setViewingGradesTarget] = useState<{
+    studentId: string;
+    highlightSemester: number;
+    highlightSubject: string;
+  } | null>(null);
+  const [floatingSem, setFloatingSem] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+  const viewingStudent = useMemo(
+    () =>
+      viewingGradesTarget
+        ? students.find((s) => s.id === viewingGradesTarget.studentId) ?? null
+        : null,
+    [students, viewingGradesTarget]
+  );
+
+  const floatingGroups = useMemo(() => {
+    if (!viewingStudent) return [];
+    const inSem = viewingStudent.subjectGrades.filter(
+      (g) => g.semester === floatingSem
+    );
+    return groupSubjectGradesForSemester(floatingSem, inSem);
+  }, [viewingStudent, floatingSem]);
+
+  const openFloatingGrades = (item: GradeCorrectionRequestDto) => {
+    const sem = (
+      item.semester >= 1 && item.semester <= 5 ? item.semester : 1
+    ) as 1 | 2 | 3 | 4 | 5;
+    setFloatingSem(sem);
+    setViewingGradesTarget({
+      studentId: item.studentId,
+      highlightSemester: item.semester,
+      highlightSubject: item.subjectName,
+    });
+  };
   const [processingId, setProcessingId] = useState<string | null>(null);
 
   const loadCorrections = useCallback(async () => {
@@ -619,9 +662,9 @@ export default function CorrectionRequestsPanel({
                     {item.reason}
                   </div>
 
-                  {/* Bukti Scan Rapor */}
-                  {item.hasEvidence && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  {/* Bukti Scan Rapor & Tombol Daftar Nilai Siswa (Floating) */}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {item.hasEvidence && (
                       <a
                         href={`/api/corrections/${item.id}/evidence`}
                         target="_blank"
@@ -635,8 +678,16 @@ export default function CorrectionRequestsPanel({
                           : ""}
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
-                    </div>
-                  )}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openFloatingGrades(item)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                    >
+                      <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+                      Daftar Nilai Siswa
+                    </button>
+                  </div>
 
                   {/* Action area for PENDING vs Review summary for processed */}
                   {isPending ? (
@@ -781,6 +832,187 @@ export default function CorrectionRequestsPanel({
           </div>
         )}
       </div>
+
+      {/* Floating Modal Daftar Nilai Siswa */}
+      {viewingGradesTarget && viewingStudent && (
+        <div
+          className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          onClick={() => setViewingGradesTarget(null)}
+        >
+          <div
+            className="animate-modal-in flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-[#0C1B33] px-5 py-4 text-white">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono text-[11px] font-bold text-[#E6C88B]">
+                    {viewingStudent.className ?? "—"}
+                  </span>
+                  <span className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-slate-200">
+                    {viewingStudent.major}
+                  </span>
+                  {viewingStudent.gradesFinalized ? (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                      <Lock className="h-3 w-3" />
+                      Nilai Final
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                      <Clock className="h-3 w-3" />
+                      Belum Final
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-1.5 truncate text-base font-extrabold text-white">
+                  {viewingStudent.name}
+                </h3>
+                <p className="text-xs text-slate-300">
+                  NISN{" "}
+                  <span className="font-mono font-semibold text-white">
+                    {viewingStudent.nisn}
+                  </span>{" "}
+                  • Rerata S1–S5:{" "}
+                  <span className="font-mono font-bold text-[#E6C88B]">
+                    {viewingStudent.averageScore > 0
+                      ? viewingStudent.averageScore.toFixed(2)
+                      : "—"}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingGradesTarget(null)}
+                aria-label="Tutup daftar nilai"
+                className="rounded-lg p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Semester Tabs */}
+            <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5">
+              {([1, 2, 3, 4, 5] as const).map((sem) => {
+                const isActive = floatingSem === sem;
+                const isRequestedSem =
+                  viewingGradesTarget.highlightSemester === sem;
+                const avg = viewingStudent.semesters[sem - 1];
+                return (
+                  <button
+                    key={sem}
+                    type="button"
+                    onClick={() => setFloatingSem(sem)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                      isActive
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span>Sem {sem}</span>
+                    {isRequestedSem && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isActive ? "bg-amber-400" : "bg-amber-500"
+                        }`}
+                      />
+                    )}
+                    <span
+                      className={`rounded px-1 py-0.5 font-mono text-[10px] ${
+                        isActive
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {avg > 0 ? avg.toFixed(1) : "—"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Grade Table */}
+            <div className="flex-1 overflow-y-auto p-5">
+              {floatingGroups.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 py-10 text-center text-xs text-slate-500">
+                  Belum ada nilai tercatat pada Semester {floatingSem}.
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="w-11 px-3 py-2.5 text-center">No</th>
+                        <th className="px-3 py-2.5">Mata Pelajaran</th>
+                        <th className="px-4 py-2.5 text-right">Nilai Akhir</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {floatingGroups.map((group) => (
+                        <Fragment key={group.title ?? "flat"}>
+                          {group.title && (
+                            <tr className="bg-slate-100/90">
+                              <td
+                                colSpan={3}
+                                className="px-3.5 py-2 text-[11px] font-extrabold tracking-wide text-slate-700"
+                              >
+                                {group.title}
+                              </td>
+                            </tr>
+                          )}
+                          {group.items.map((g, idx) => {
+                            const isHighlighted =
+                              floatingSem ===
+                                viewingGradesTarget.highlightSemester &&
+                              g.subjectName.toLowerCase() ===
+                                viewingGradesTarget.highlightSubject.toLowerCase();
+                            return (
+                              <tr
+                                key={g.id ?? `${g.subjectName}-${idx}`}
+                                className={
+                                  isHighlighted
+                                    ? "bg-amber-50/90 font-semibold"
+                                    : "hover:bg-slate-50/80"
+                                }
+                              >
+                                <td className="px-3 py-2.5 text-center font-mono text-slate-500">
+                                  {idx + 1}
+                                </td>
+                                <td className="px-3 py-2.5 text-slate-800">
+                                  <span>{g.subjectName}</span>
+                                  {isHighlighted && (
+                                    <span className="ml-2 inline-flex rounded bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                                      Diajukan
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-mono text-sm font-bold tabular-nums text-slate-900">
+                                  {g.score > 0 ? Math.round(g.score) : "—"}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end border-t border-slate-100 bg-slate-50/70 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setViewingGradesTarget(null)}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

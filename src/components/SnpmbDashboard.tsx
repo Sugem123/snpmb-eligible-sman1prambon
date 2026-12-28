@@ -1190,6 +1190,7 @@ export default function SnpmbDashboard({
 
               {activeTab === "corrections" && (
                 <CorrectionRequestsPanel
+                  students={dashboard.students}
                   onDashboardUpdated={(updated) => setDashboard(updated)}
                   onNotify={pushToast}
                 />
