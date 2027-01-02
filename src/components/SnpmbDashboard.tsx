@@ -14,6 +14,7 @@ import {
   FileDown,
   FileEdit,
   FileSpreadsheet,
+  KeyRound,
   Layers,
   Loader2,
   LogOut,
@@ -48,12 +49,14 @@ import GradeVerificationMonitorPanel from "./GradeVerificationMonitorPanel";
 import KpiAndChartSection from "./KpiAndChartSection";
 import RankingTable from "./RankingTable";
 import SchoolConfigPanel, { type ConfigTab } from "./SchoolConfigPanel";
+import SnpmbAccountsPanel from "./SnpmbAccountsPanel";
 import TrendDetailModal from "./TrendDetailModal";
 import UserManagementPanel from "./UserManagementPanel";
 
 type DashboardTab =
   | "ranking"
   | "verification"
+  | "snpmb-accounts"
   | "corrections"
   | "decline-requests"
   | "users"
@@ -72,6 +75,11 @@ const PAGE_META: Record<DashboardTab, { title: string; subtitle: string }> = {
     title: "Monitoring Verifikasi Nilai Siswa",
     subtitle:
       "Pantau siswa yang sudah dan belum memfinalisasi nilai rapor per kelas",
+  },
+  "snpmb-accounts": {
+    title: "Brankas Akun SNPMB Siswa Eligible",
+    subtitle:
+      "Simpan & bantu pulihkan catatan akun portal SNPMB (email & password terenkripsi AES-256-GCM)",
   },
   corrections: {
     title: "Pembetulan Nilai Rapor",
@@ -723,6 +731,41 @@ export default function SnpmbDashboard({
 
               <button
                 type="button"
+                onClick={() => selectTab("snpmb-accounts")}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
+                  activeTab === "snpmb-accounts"
+                    ? "bg-indigo-500 text-white shadow-sm shadow-indigo-950/50"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <KeyRound className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Akun SNPMB Siswa</span>
+                </span>
+                {dashboard && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      activeTab === "snpmb-accounts"
+                        ? "bg-white/20 text-white"
+                        : "bg-indigo-500/25 text-indigo-200"
+                    }`}
+                  >
+                    {
+                      dashboard.students.filter(
+                        (s) => s.status === "ELIGIBLE" && s.hasSnpmbAccount
+                      ).length
+                    }
+                    /
+                    {
+                      dashboard.students.filter((s) => s.status === "ELIGIBLE")
+                        .length
+                    }
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => selectTab("corrections")}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${
                   activeTab === "corrections"
@@ -1184,6 +1227,14 @@ export default function SnpmbDashboard({
                 <GradeVerificationMonitorPanel
                   students={dashboard.students}
                   onToggleGradeLock={handleToggleGradeLock}
+                  onNotify={pushToast}
+                />
+              )}
+
+              {activeTab === "snpmb-accounts" && (
+                <SnpmbAccountsPanel
+                  students={dashboard.students}
+                  onDashboardUpdated={(updated) => setDashboard(updated)}
                   onNotify={pushToast}
                 />
               )}

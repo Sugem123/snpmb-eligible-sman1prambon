@@ -61,6 +61,12 @@ export const backupStudentSchema = z.object({
   universityChoice2Id: z.string().nullable().optional(),
   universityChoice2Name: z.string().nullable().optional(),
   universityChoice2Program: z.string().nullable().optional(),
+  snpmbEmail: z.string().nullable().optional(),
+  snpmbUsername: z.string().nullable().optional(),
+  snpmbPasswordEnc: z.string().nullable().optional(),
+  snpmbAccountStatus: z.string().nullable().optional(),
+  snpmbAccountNote: z.string().nullable().optional(),
+  snpmbAccountUpdatedAt: nullableIsoDateString,
   createdAt: nullableIsoDateString,
   updatedAt: nullableIsoDateString,
 });

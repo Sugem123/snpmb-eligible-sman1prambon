@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileEdit,
   Info,
+  KeyRound,
   Loader2,
   Lock,
   LogOut,
@@ -45,9 +46,10 @@ import {
   groupSubjectGradesForSemester,
   sortSubjectGradesByErapor,
 } from "@/lib/subject-order";
+import StudentSnpmbAccountSection from "./StudentSnpmbAccountSection";
 import UniversityChoicesSection from "./UniversityChoicesSection";
 
-type PortalTab = "overview" | "choices";
+type PortalTab = "overview" | "choices" | "snpmb-account";
 
 interface StudentPortalProps {
   user: SessionUser;
@@ -626,6 +628,42 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
                 );
               })()}
             </button>
+
+            {student.status === "ELIGIBLE" && (
+              <button
+                type="button"
+                onClick={() => setPortalTab("snpmb-account")}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition ${
+                  portalTab === "snpmb-account"
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <KeyRound className="h-4 w-4" />
+                Brankas Akun SNPMB
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    student.snpmbAccountStatus === "SIMPAN_PERMANEN"
+                      ? portalTab === "snpmb-account"
+                        ? "bg-emerald-500/30 text-emerald-200"
+                        : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      : student.hasSnpmbAccount
+                      ? portalTab === "snpmb-account"
+                        ? "bg-indigo-500/30 text-indigo-200"
+                        : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200"
+                      : portalTab === "snpmb-account"
+                      ? "bg-white/20 text-white"
+                      : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                  }`}
+                >
+                  {student.snpmbAccountStatus === "SIMPAN_PERMANEN"
+                    ? "Permanen"
+                    : student.hasSnpmbAccount
+                    ? "Tersimpan"
+                    : "Belum Diisi"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -661,6 +699,13 @@ export default function StudentPortal({ user, onLogout }: StudentPortalProps) {
             school={data.school}
             onPortalUpdated={(updatedPortal) => setData(updatedPortal)}
             onNotify={showToast}
+          />
+        ) : portalTab === "snpmb-account" &&
+          data.school.showEligibilityToStudents &&
+          student.status === "ELIGIBLE" ? (
+          <StudentSnpmbAccountSection
+            onNotify={showToast}
+            onSaved={fetchPortal}
           />
         ) : (
           <>

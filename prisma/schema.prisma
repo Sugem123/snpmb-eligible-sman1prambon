@@ -92,6 +92,12 @@ model Student {
   universityChoice2Id      String?
   universityChoice2Name    String?
   universityChoice2Program String?
+  snpmbEmail               String?
+  snpmbUsername            String?
+  snpmbPasswordEnc         String?
+  snpmbAccountStatus       String?
+  snpmbAccountNote         String?
+  snpmbAccountUpdatedAt    DateTime?
   schoolId                 String
   school              SchoolConfig             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   subjectGrades       SubjectGrade[]

@@ -1,5 +1,6 @@
 import type { ValidatedSystemBackup } from "./backup-schema";
 import { Prisma } from "@prisma/client";
+import { decryptVaultSecret, encryptVaultSecret } from "./vault-crypto";
 import {
   hashPassword,
   verifyPassword,
@@ -84,6 +85,11 @@ export interface DashboardStudentDto extends RankedStudent {
   universityChoice2Id: string | null;
   universityChoice2Name: string | null;
   universityChoice2Program: string | null;
+  hasSnpmbAccount: boolean;
+  snpmbEmail: string | null;
+  snpmbUsername: string | null;
+  snpmbAccountStatus: string | null;
+  snpmbAccountUpdatedAt: string | null;
   subjectGrades: SubjectGradeInput[];
   achievements: AchievementInput[];
 }
@@ -301,6 +307,12 @@ interface MemoryStudent {
   universityChoice2Id: string | null;
   universityChoice2Name: string | null;
   universityChoice2Program: string | null;
+  snpmbEmail?: string | null;
+  snpmbUsername?: string | null;
+  snpmbPasswordEnc?: string | null;
+  snpmbAccountStatus?: string | null;
+  snpmbAccountNote?: string | null;
+  snpmbAccountUpdatedAt?: string | null;
   subjectGrades: SubjectGradeInput[];
   achievements: AchievementInput[];
 }
@@ -537,6 +549,11 @@ function buildMemoryDashboard(): DashboardPayload {
       universityChoice2Id: raw?.universityChoice2Id ?? null,
       universityChoice2Name: raw?.universityChoice2Name ?? null,
       universityChoice2Program: raw?.universityChoice2Program ?? null,
+      hasSnpmbAccount: Boolean(raw?.snpmbEmail || raw?.snpmbPasswordEnc),
+      snpmbEmail: raw?.snpmbEmail ?? null,
+      snpmbUsername: raw?.snpmbUsername ?? null,
+      snpmbAccountStatus: raw?.snpmbAccountStatus ?? null,
+      snpmbAccountUpdatedAt: raw?.snpmbAccountUpdatedAt ?? null,
       subjectGrades: raw ? raw.subjectGrades : [],
       achievements: raw ? raw.achievements : [],
     };
@@ -942,6 +959,13 @@ export async function recalculateAndSyncSchool(
       universityChoice2Id: raw?.universityChoice2Id ?? null,
       universityChoice2Name: raw?.universityChoice2Name ?? null,
       universityChoice2Program: raw?.universityChoice2Program ?? null,
+      hasSnpmbAccount: Boolean(raw?.snpmbEmail || raw?.snpmbPasswordEnc),
+      snpmbEmail: raw?.snpmbEmail ?? null,
+      snpmbUsername: raw?.snpmbUsername ?? null,
+      snpmbAccountStatus: raw?.snpmbAccountStatus ?? null,
+      snpmbAccountUpdatedAt: raw?.snpmbAccountUpdatedAt
+        ? raw.snpmbAccountUpdatedAt.toISOString()
+        : null,
       subjectGrades: raw
         ? raw.subjectGrades.map((g) => ({
             id: g.id,
@@ -3839,6 +3863,14 @@ export async function exportFullBackup(
           universityChoice2Id: s.universityChoice2Id,
           universityChoice2Name: s.universityChoice2Name,
           universityChoice2Program: s.universityChoice2Program,
+          snpmbEmail: s.snpmbEmail,
+          snpmbUsername: s.snpmbUsername,
+          snpmbPasswordEnc: s.snpmbPasswordEnc,
+          snpmbAccountStatus: s.snpmbAccountStatus,
+          snpmbAccountNote: s.snpmbAccountNote,
+          snpmbAccountUpdatedAt: s.snpmbAccountUpdatedAt
+            ? s.snpmbAccountUpdatedAt.toISOString()
+            : null,
           createdAt: s.createdAt.toISOString(),
           updatedAt: s.updatedAt.toISOString(),
         })),
@@ -3987,6 +4019,12 @@ export async function exportFullBackup(
             universityChoice2Id: s.universityChoice2Id,
             universityChoice2Name: s.universityChoice2Name,
             universityChoice2Program: s.universityChoice2Program,
+            snpmbEmail: s.snpmbEmail ?? null,
+            snpmbUsername: s.snpmbUsername ?? null,
+            snpmbPasswordEnc: s.snpmbPasswordEnc ?? null,
+            snpmbAccountStatus: s.snpmbAccountStatus ?? null,
+            snpmbAccountNote: s.snpmbAccountNote ?? null,
+            snpmbAccountUpdatedAt: s.snpmbAccountUpdatedAt ?? null,
             createdAt: exportedAt,
             updatedAt: exportedAt,
           })),
@@ -4123,6 +4161,12 @@ export async function restoreFullBackup(
               universityChoice2Id: s.universityChoice2Id ?? null,
               universityChoice2Name: s.universityChoice2Name ?? null,
               universityChoice2Program: s.universityChoice2Program ?? null,
+              snpmbEmail: s.snpmbEmail ?? null,
+              snpmbUsername: s.snpmbUsername ?? null,
+              snpmbPasswordEnc: s.snpmbPasswordEnc ?? null,
+              snpmbAccountStatus: s.snpmbAccountStatus ?? null,
+              snpmbAccountNote: s.snpmbAccountNote ?? null,
+              snpmbAccountUpdatedAt: parseOptionalDate(s.snpmbAccountUpdatedAt),
               schoolId: school.id,
               createdAt: parseOptionalDate(s.createdAt) ?? new Date(),
               updatedAt: parseOptionalDate(s.updatedAt) ?? new Date(),
@@ -4308,6 +4352,12 @@ export async function restoreFullBackup(
         universityChoice2Id: s.universityChoice2Id ?? null,
         universityChoice2Name: s.universityChoice2Name ?? null,
         universityChoice2Program: s.universityChoice2Program ?? null,
+        snpmbEmail: s.snpmbEmail ?? null,
+        snpmbUsername: s.snpmbUsername ?? null,
+        snpmbPasswordEnc: s.snpmbPasswordEnc ?? null,
+        snpmbAccountStatus: s.snpmbAccountStatus ?? null,
+        snpmbAccountNote: s.snpmbAccountNote ?? null,
+        snpmbAccountUpdatedAt: s.snpmbAccountUpdatedAt ?? null,
         subjectGrades: gradesByStudent.get(s.id) ?? [],
         achievements: achByStudent.get(s.id) ?? [],
       }));
@@ -5050,6 +5100,206 @@ export async function reopenCorrectionRequestToPending(
       return {
         correction: mapMemoryCorrectionDto(store, item),
         dashboard: buildMemoryDashboard(),
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+
+export type SnpmbAccountStatusValue =
+  | "BELUM_DAFTAR"
+  | "SUDAH_REGISTRASI"
+  | "SIMPAN_PERMANEN";
+
+export interface StudentSnpmbAccountDto {
+  studentId: string;
+  studentName: string;
+  studentNisn: string;
+  className: string | null;
+  major: string;
+  email: string;
+  username: string;
+  password: string;
+  accountStatus: SnpmbAccountStatusValue;
+  note: string;
+  updatedAt: string | null;
+}
+
+export interface UpsertStudentSnpmbAccountInput {
+  email: string;
+  username?: string;
+  password?: string;
+  accountStatus: SnpmbAccountStatusValue;
+  note?: string;
+}
+
+function normalizeSnpmbAccountStatus(
+  raw: string | null | undefined
+): SnpmbAccountStatusValue {
+  if (raw === "SIMPAN_PERMANEN") return "SIMPAN_PERMANEN";
+  if (raw === "SUDAH_REGISTRASI") return "SUDAH_REGISTRASI";
+  return "BELUM_DAFTAR";
+}
+
+export async function getStudentSnpmbAccount(
+  studentId: string
+): Promise<StudentSnpmbAccountDto> {
+  try {
+    const student = await prisma.student.findUnique({
+      where: { id: studentId },
+      select: {
+        id: true,
+        name: true,
+        nisn: true,
+        className: true,
+        major: true,
+        snpmbEmail: true,
+        snpmbUsername: true,
+        snpmbPasswordEnc: true,
+        snpmbAccountStatus: true,
+        snpmbAccountNote: true,
+        snpmbAccountUpdatedAt: true,
+      },
+    });
+    if (!student) {
+      throw new ApiError("Data siswa tidak ditemukan.", 404);
+    }
+
+    return {
+      studentId: student.id,
+      studentName: student.name,
+      studentNisn: student.nisn,
+      className: student.className,
+      major: student.major,
+      email: student.snpmbEmail ?? "",
+      username: student.snpmbUsername ?? "",
+      password: decryptVaultSecret(student.snpmbPasswordEnc) ?? "",
+      accountStatus: normalizeSnpmbAccountStatus(student.snpmbAccountStatus),
+      note: student.snpmbAccountNote ?? "",
+      updatedAt: student.snpmbAccountUpdatedAt
+        ? student.snpmbAccountUpdatedAt.toISOString()
+        : null,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const student = store.students.find((s) => s.id === studentId);
+      if (!student) {
+        throw new ApiError("Data siswa tidak ditemukan.", 404);
+      }
+      return {
+        studentId: student.id,
+        studentName: student.name,
+        studentNisn: student.nisn,
+        className: student.className,
+        major: student.major,
+        email: student.snpmbEmail ?? "",
+        username: student.snpmbUsername ?? "",
+        password: decryptVaultSecret(student.snpmbPasswordEnc) ?? "",
+        accountStatus: normalizeSnpmbAccountStatus(student.snpmbAccountStatus),
+        note: student.snpmbAccountNote ?? "",
+        updatedAt: student.snpmbAccountUpdatedAt ?? null,
+      };
+    }
+    handlePrismaKnownError(error);
+  }
+}
+
+export async function upsertStudentSnpmbAccount(
+  studentId: string,
+  input: UpsertStudentSnpmbAccountInput
+): Promise<StudentSnpmbAccountDto> {
+  const cleanEmail = input.email.trim();
+  const cleanUsername = (input.username ?? "").trim();
+  const cleanNote = (input.note ?? "").trim();
+  const rawPassword = input.password ?? "";
+  const now = new Date();
+
+  try {
+    const existing = await prisma.student.findUnique({
+      where: { id: studentId },
+      select: { id: true, snpmbPasswordEnc: true },
+    });
+    if (!existing) {
+      throw new ApiError("Data siswa tidak ditemukan.", 404);
+    }
+
+    const nextPasswordEnc =
+      rawPassword.length > 0
+        ? encryptVaultSecret(rawPassword)
+        : existing.snpmbPasswordEnc;
+
+    const updated = await prisma.student.update({
+      where: { id: studentId },
+      data: {
+        snpmbEmail: cleanEmail || null,
+        snpmbUsername: cleanUsername || null,
+        snpmbPasswordEnc: nextPasswordEnc ?? null,
+        snpmbAccountStatus: input.accountStatus,
+        snpmbAccountNote: cleanNote || null,
+        snpmbAccountUpdatedAt: now,
+      },
+      select: {
+        id: true,
+        name: true,
+        nisn: true,
+        className: true,
+        major: true,
+        snpmbEmail: true,
+        snpmbUsername: true,
+        snpmbPasswordEnc: true,
+        snpmbAccountStatus: true,
+        snpmbAccountNote: true,
+        snpmbAccountUpdatedAt: true,
+      },
+    });
+
+    return {
+      studentId: updated.id,
+      studentName: updated.name,
+      studentNisn: updated.nisn,
+      className: updated.className,
+      major: updated.major,
+      email: updated.snpmbEmail ?? "",
+      username: updated.snpmbUsername ?? "",
+      password: decryptVaultSecret(updated.snpmbPasswordEnc) ?? "",
+      accountStatus: normalizeSnpmbAccountStatus(updated.snpmbAccountStatus),
+      note: updated.snpmbAccountNote ?? "",
+      updatedAt: updated.snpmbAccountUpdatedAt
+        ? updated.snpmbAccountUpdatedAt.toISOString()
+        : null,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (isDatabaseUnavailableError(error)) {
+      const store = getMemoryStore();
+      const student = store.students.find((s) => s.id === studentId);
+      if (!student) {
+        throw new ApiError("Data siswa tidak ditemukan.", 404);
+      }
+      student.snpmbEmail = cleanEmail || null;
+      student.snpmbUsername = cleanUsername || null;
+      if (rawPassword.length > 0) {
+        student.snpmbPasswordEnc = encryptVaultSecret(rawPassword);
+      }
+      student.snpmbAccountStatus = input.accountStatus;
+      student.snpmbAccountNote = cleanNote || null;
+      student.snpmbAccountUpdatedAt = now.toISOString();
+
+      return {
+        studentId: student.id,
+        studentName: student.name,
+        studentNisn: student.nisn,
+        className: student.className,
+        major: student.major,
+        email: student.snpmbEmail ?? "",
+        username: student.snpmbUsername ?? "",
+        password: decryptVaultSecret(student.snpmbPasswordEnc) ?? "",
+        accountStatus: normalizeSnpmbAccountStatus(student.snpmbAccountStatus),
+        note: student.snpmbAccountNote ?? "",
+        updatedAt: student.snpmbAccountUpdatedAt ?? null,
       };
     }
     handlePrismaKnownError(error);
